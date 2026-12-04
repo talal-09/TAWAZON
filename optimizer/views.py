@@ -10,6 +10,8 @@ from django.views.decorators.http import require_http_methods
 
 from academics.models import CourseRequest
 
+from core.throttle import SolverLock
+
 from .forms import MoveTimeForm, NewSectionForm, OptimizationForm, ScenarioForm
 from .models import OptimizationRun
 from .services.results import fingerprint_term, save_result
@@ -128,39 +130,43 @@ def home(request):
         forms[action] = FORM_CLASSES[action](request.POST)
         active_form = forms[action]
         if active_form.is_valid():
-            term = active_form.cleaned_data['term']
-            scenario = _scenario_data(action, active_form.cleaned_data)
-            try:
-                baseline = solve_term(term)
-                if baseline.status not in {'OPTIMAL', 'FEASIBLE'}:
-                    logger.warning('Baseline solver returned %s for term %s', baseline.status, term.pk)
-                    active_form.add_error(None, 'تعذر حساب التوزيع. حاول مرة أخرى.')
+            with SolverLock() as acquired:
+                if not acquired:
+                    active_form.add_error(None, 'يوجد حساب آخر قيد التشغيل. حاول بعد قليل.')
                 else:
-                    result = baseline if action == 'baseline' else solve_term(
-                        term,
-                        seat_increases=scenario.get('seat_increases'),
-                        new_section=scenario.get('new_section'),
-                        meeting_changes=scenario.get('meeting_changes'),
-                        protected_request_ids={item.request_id for item in baseline.assignments},
-                    )
-                    if result.status not in {'OPTIMAL', 'FEASIBLE'}:
-                        logger.warning('Scenario solver returned %s for term %s', result.status, term.pk)
-                        active_form.add_error(None, 'تعذر حساب السيناريو. حاول مرة أخرى.')
-                    else:
-                        recommendations = recommend_seat_increases(term, baseline)
-                        run = save_result(
-                            term, result, baseline_result=baseline,
-                            scenario_type=scenario['scenario_type'],
-                            scenario_section=scenario.get('scenario_section'),
-                            extra_seats=scenario.get('extra_seats', 0),
-                            scenario_settings=scenario.get('scenario_settings'),
-                            recommendations=recommendations,
-                            new_section=scenario.get('new_section'),
-                            meeting_changes=scenario.get('meeting_changes'),
-                        )
-                        return redirect(f"{reverse('optimizer:home')}?run={run.pk}")
-            except ValueError as exc:
-                active_form.add_error(None, str(exc))
+                    term = active_form.cleaned_data['term']
+                    scenario = _scenario_data(action, active_form.cleaned_data)
+                    try:
+                        baseline = solve_term(term)
+                        if baseline.status not in {'OPTIMAL', 'FEASIBLE'}:
+                            logger.warning('Baseline solver returned %s for term %s', baseline.status, term.pk)
+                            active_form.add_error(None, 'تعذر حساب التوزيع. حاول مرة أخرى.')
+                        else:
+                            result = baseline if action == 'baseline' else solve_term(
+                                term,
+                                seat_increases=scenario.get('seat_increases'),
+                                new_section=scenario.get('new_section'),
+                                meeting_changes=scenario.get('meeting_changes'),
+                                protected_request_ids={item.request_id for item in baseline.assignments},
+                            )
+                            if result.status not in {'OPTIMAL', 'FEASIBLE'}:
+                                logger.warning('Scenario solver returned %s for term %s', result.status, term.pk)
+                                active_form.add_error(None, 'تعذر حساب السيناريو. حاول مرة أخرى.')
+                            else:
+                                recommendations = recommend_seat_increases(term, baseline)
+                                run = save_result(
+                                    term, result, baseline_result=baseline,
+                                    scenario_type=scenario['scenario_type'],
+                                    scenario_section=scenario.get('scenario_section'),
+                                    extra_seats=scenario.get('extra_seats', 0),
+                                    scenario_settings=scenario.get('scenario_settings'),
+                                    recommendations=recommendations,
+                                    new_section=scenario.get('new_section'),
+                                    meeting_changes=scenario.get('meeting_changes'),
+                                )
+                                return redirect(f"{reverse('optimizer:home')}?run={run.pk}")
+                    except ValueError as exc:
+                        active_form.add_error(None, str(exc))
 
     runs = OptimizationRun.objects.filter(status=OptimizationRun.Status.COMPLETED).select_related(
         'term', 'scenario_section__course'
@@ -194,8 +200,11 @@ def home(request):
             )
         else:
             proposals = unassigned = []
+        # Snapshots hold only requests the solver handled, not pre-existing enrollments,
+        # so the total is the saved assigned count (which includes them) plus unassigned ones.
         graduating_requests_count = (
-            sum(row.get('graduating', False) for row in run.proposal_snapshot + run.unassigned_snapshot)
+            run.after_graduating_assigned
+            + sum(bool(row.get('graduating')) for row in run.unassigned_snapshot)
             if run.data_fingerprint else CourseRequest.objects.filter(
                 term=run.term, student__expected_to_graduate=True,
             ).count()

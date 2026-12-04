@@ -7,6 +7,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.shortcuts import render
 
 from academics.models import Section
+from core.throttle import clear_login_failures, login_blocked, record_login_failure
 from optimizer.models import OptimizationRun
 
 
@@ -61,12 +62,24 @@ def sign_in(request):
     if request.user.is_authenticated:
         return redirect('core:home')
     form = AuthenticationForm(request, data=request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        login(request, form.get_user())
-        return redirect(_safe_next(request))
+    status = 200
+    blocked_message = ''
+    if request.method == 'POST':
+        username = request.POST.get('username', '')
+        if login_blocked(request, username):
+            form = AuthenticationForm(request)
+            blocked_message = 'محاولات دخول خاطئة كثيرة. حاول بعد 15 دقيقة.'
+            status = 429
+        elif form.is_valid():
+            clear_login_failures(request, username)
+            login(request, form.get_user())
+            return redirect(_safe_next(request))
+        else:
+            record_login_failure(request, username)
     return render(request, 'core/account.html', {
         'form': form, 'mode': 'login', 'next': _safe_next(request),
-    })
+        'blocked_message': blocked_message,
+    }, status=status)
 
 
 @require_POST

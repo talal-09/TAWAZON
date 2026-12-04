@@ -1,5 +1,6 @@
 ﻿"""Course assignment with explicit academic priorities and isolated scenarios."""
 
+import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import time
@@ -8,7 +9,9 @@ from ortools.sat.python import cp_model
 
 from academics.models import CourseRequest, Enrollment, Section
 
-POLICY_VERSION = "2.0"
+POLICY_VERSION = "2.1"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -121,10 +124,25 @@ def _input(term, seat_increases, new_section, meeting_changes):
     return requests, sections, enrollments
 
 
+def _completed(request) -> set[int]:
+    return {course.pk for course in request.student.completed_courses.all()}
+
+
+def _already_completed(request) -> bool:
+    return request.course_id in _completed(request)
+
+
 def _eligible(request) -> bool:
-    completed = {course.pk for course in request.student.completed_courses.all()}
+    completed = _completed(request)
     needed = {course.pk for course in request.course.prerequisites.all()}
-    return needed <= completed
+    return request.course_id not in completed and needed <= completed
+
+
+def _enrolled_section(section_by_id, enrollment):
+    section = section_by_id.get(enrollment.section_id)
+    if section is None:
+        raise ValueError("يوجد تسجيل حالي في شعبة لا تتبع فصل طلب التسجيل.")
+    return section
 
 
 def solve_term(
@@ -152,7 +170,7 @@ def solve_term(
     covered_students = set()
     for enrollment in enrollments:
         student_id = enrollment.request.student_id
-        current_by_student[student_id].append(section_by_id[enrollment.section_id])
+        current_by_student[student_id].append(_enrolled_section(section_by_id, enrollment))
         current_credits[student_id] += enrollment.request.course.credit_hours
         covered_students.add(student_id)
     if any(occupied[item.id] > item.capacity for item in sections if not item.virtual):
@@ -233,7 +251,10 @@ def solve_term(
     )
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit_seconds
+    # Deterministic time gives the same answer on fast and slow machines;
+    # the wall-clock limit is only a safety net.
+    solver.parameters.max_deterministic_time = time_limit_seconds
+    solver.parameters.max_time_in_seconds = time_limit_seconds * 3
     solver.parameters.num_search_workers = 1
     solver.parameters.random_seed = 42
     status_code = solver.Solve(model)
@@ -272,7 +293,7 @@ def diagnose_unassigned(term, result: SolverResult, seat_increases=None, new_sec
     credits = Counter()
     for enrollment in enrollments:
         student_id = enrollment.request.student_id
-        busy[student_id].append(section_by_id[enrollment.section_id])
+        busy[student_id].append(_enrolled_section(section_by_id, enrollment))
         credits[student_id] += enrollment.request.course.credit_hours
     by_request = {request.pk: request for request in requests}
     for assignment in result.assignments:
@@ -285,7 +306,9 @@ def diagnose_unassigned(term, result: SolverResult, seat_increases=None, new_sec
     for request in requests:
         if request.pk not in unassigned:
             continue
-        if not _eligible(request):
+        if _already_completed(request):
+            reason = "المقرر مكتمل مسبقًا"
+        elif not _eligible(request):
             reason = "المتطلبات السابقة غير مكتملة"
         elif credits[request.student_id] + request.course.credit_hours > request.student.max_credit_hours:
             reason = "تجاوز حد الساعات"
@@ -328,6 +351,10 @@ def recommend_seat_increases(term, baseline: SolverResult, time_limit_seconds=1)
             seat_increases={section.pk: 1}, protected_request_ids=baseline_ids,
         )
         if result.status not in {"OPTIMAL", "FEASIBLE"}:
+            logger.warning(
+                "Seat recommendation skipped for section %s: solver returned %s",
+                section.pk, result.status,
+            )
             continue
         gained = {item.request_id for item in result.assignments} - baseline_ids
         if not gained:

@@ -7,22 +7,27 @@ from django.core.management.utils import get_random_secret_key
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DEBUG = True
-
-def _local_secret_key():
-    """Read the project's ignored local secret file when no environment key is set."""
+def _local_setting(setting_name):
+    """Read one value from the project's ignored local .env file."""
     env_file = BASE_DIR / 'TAWAZON' / '.env'
     if not env_file.is_file():
         return ''
     for line in env_file.read_text(encoding='utf-8').splitlines():
         name, separator, value = line.partition('=')
-        if separator and name.strip() == 'DJANGO_SECRET_KEY':
+        if separator and name.strip() == setting_name:
             return value.strip()
     return ''
 
 
-# Use a temporary key only when running locally without a configured key.
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or _local_secret_key() or (
+def _setting(name):
+    return os.environ.get(name) or _local_setting(name)
+
+
+# Debug mode is off unless DJANGO_DEBUG=1 is set explicitly (environment or local .env).
+DEBUG = _setting('DJANGO_DEBUG') == '1'
+
+# A temporary key is allowed only in debug mode; otherwise Django refuses to start without one.
+SECRET_KEY = _setting('DJANGO_SECRET_KEY') or (
     get_random_secret_key() if DEBUG else ''
 )
 

@@ -10,6 +10,7 @@ class AcademicTerm(models.Model):
     class Meta:
         verbose_name = 'فصل دراسي'
         verbose_name_plural = 'الفصول الدراسية'
+        permissions = [('reset_example_data', 'يمكنه إعادة ضبط بيانات المثال')]
 
     def __str__(self):
         return self.name
@@ -101,6 +102,17 @@ class CourseRequest(models.Model):
             models.UniqueConstraint(fields=['student', 'course', 'term'], name='unique_course_request_per_student_term'),
         ]
 
+    def clean(self):
+        super().clean()
+        if not self.student_id or not self.course_id:
+            return
+        if self.student.completed_courses.filter(pk=self.course_id).exists():
+            raise ValidationError('لا يمكن طلب مقرر أكمله الطالب سابقًا.')
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f'{self.student.student_number} - {self.course.code} ({self.term.name})'
 
@@ -119,6 +131,11 @@ class Enrollment(models.Model):
             return
         if self.request.course_id != self.section.course_id or self.request.term_id != self.section.term_id:
             raise ValidationError('يجب أن تطابق الشعبة مقرر طلب التسجيل وفصله الدراسي.')
+
+    def save(self, *args, **kwargs):
+        # Enforce the course/term match for every ORM save, not only forms and admin.
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.request} - {self.section.code}'

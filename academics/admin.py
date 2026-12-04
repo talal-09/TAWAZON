@@ -7,6 +7,11 @@ from .models import AcademicTerm, Course, CourseRequest, Enrollment, MeetingTime
 class AcademicTermAdmin(admin.ModelAdmin):
     search_fields = ('name',)
 
+    def get_readonly_fields(self, request, obj=None):
+        # Marking a term as an example makes its results public; only superusers may change that.
+        readonly = super().get_readonly_fields(request, obj)
+        return readonly if request.user.is_superuser else (*readonly, 'is_example')
+
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):

@@ -33,6 +33,49 @@ class AcademicModelTests(TestCase):
         with self.assertRaises(ValidationError):
             enrollment.full_clean()
 
+    def test_mismatched_enrollment_cannot_be_saved_directly(self):
+        other_section = Section.objects.create(term=self.term, course=self.other_course, code='A', capacity=30)
+        with self.assertRaises(ValidationError):
+            Enrollment.objects.create(request=self.request, section=other_section)
+        self.assertFalse(Enrollment.objects.exists())
+
+    def test_request_for_completed_course_is_rejected(self):
+        self.student.completed_courses.add(self.other_course)
+        with self.assertRaises(ValidationError):
+            CourseRequest.objects.create(student=self.student, course=self.other_course, term=self.term)
+
+
+class ResetPermissionTests(TestCase):
+    def test_reset_needs_dedicated_permission(self):
+        user = get_user_model().objects.create(username='term_adder', is_staff=True)
+        user.user_permissions.add(*Permission.objects.filter(codename__in=[
+            'add_academicterm', 'add_optimizationrun', 'view_optimizationrun',
+        ]))
+        self.client.force_login(user)
+        response = self.client.post(reverse('academics:home'), {'action': 'reset_example'})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AcademicTerm.objects.exists())
+
+    def test_reset_is_capped(self):
+        from academics.views import MAX_RESET_TERMS, RESET_TERM_PREFIX
+        admin = get_user_model().objects.create(username='boss', is_staff=True, is_superuser=True)
+        for index in range(MAX_RESET_TERMS):
+            AcademicTerm.objects.create(name=f'{RESET_TERM_PREFIX} {index}', is_example=True)
+        self.client.force_login(admin)
+        response = self.client.post(reverse('academics:home'), {'action': 'reset_example'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AcademicTerm.objects.count(), MAX_RESET_TERMS)
+
+    def test_only_superuser_can_change_is_example_in_admin(self):
+        from django.contrib import admin as django_admin
+        from django.test import RequestFactory
+        model_admin = django_admin.site._registry[AcademicTerm]
+        request = RequestFactory().get('/')
+        request.user = get_user_model().objects.create(username='staff_only', is_staff=True)
+        self.assertIn('is_example', model_admin.get_readonly_fields(request))
+        request.user = get_user_model().objects.create(username='root', is_staff=True, is_superuser=True)
+        self.assertNotIn('is_example', model_admin.get_readonly_fields(request))
+
 
 class AdminAccessTests(TestCase):
     def test_admin_requires_staff_access(self):

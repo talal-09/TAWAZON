@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -14,11 +14,15 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import CourseForm
 from .models import AcademicTerm, Course, CourseRequest, Section
+from core.throttle import SolverLock
 from optimizer.models import OptimizationRun
 from optimizer.services.results import save_result
 from optimizer.services.solver import recommend_seat_increases, solve_term
 
 logger = logging.getLogger(__name__)
+
+RESET_TERM_PREFIX = 'فصل توازن المعاد'
+MAX_RESET_TERMS = 20
 
 
 def _course_access(user, permission):
@@ -103,7 +107,7 @@ def course_delete(request, course_id):
 def home(request):
     can_reset = (
         request.user.is_authenticated and request.user.is_staff
-        and request.user.has_perm('academics.add_academicterm')
+        and request.user.has_perm('academics.reset_example_data')
         and request.user.has_perm('optimizer.add_optimizationrun')
         and request.user.has_perm('optimizer.view_optimizationrun')
     )
@@ -112,34 +116,50 @@ def home(request):
             return HttpResponseForbidden('إعادة ضبط المثال تتطلب صلاحية الإدارة.')
         if request.POST.get('action') != 'reset_example':
             return HttpResponseForbidden('الإجراء غير صالح.')
-        try:
-            with transaction.atomic():
-                name = f"فصل توازن المعاد {timezone.now():%Y%m%d%H%M%S%f}"
-                call_command('seed_example', large=True, term_name=name, verbosity=0)
-                term = AcademicTerm.objects.get(name=name)
-                baseline = solve_term(term)
-                if baseline.status not in {'OPTIMAL', 'FEASIBLE'}:
-                    raise ValueError(f'تعذر حساب خط الأساس: {baseline.status}')
-                section = Section.objects.get(term=term, course__code='PROJ499', code='A')
-                scenario = solve_term(
-                    term, seat_increases={section.pk: 10},
-                    protected_request_ids={item.request_id for item in baseline.assignments},
-                )
-                if scenario.status not in {'OPTIMAL', 'FEASIBLE'}:
-                    raise ValueError(f'تعذر حساب السيناريو: {scenario.status}')
-                save_result(
-                    term, scenario, baseline_result=baseline,
-                    scenario_type=OptimizationRun.Scenario.SEATS,
-                    scenario_section=section, extra_seats=10,
-                    scenario_settings={'section': str(section), 'extra_seats': 10},
-                    recommendations=recommend_seat_increases(term, baseline),
-                )
-        except (ValueError, AcademicTerm.DoesNotExist, Section.DoesNotExist):
-            logger.exception('Example reset failed')
-            messages.error(request, 'تعذرت إعادة ضبط المثال. لم تُحفظ نسخة غير مكتملة.')
-        else:
-            messages.success(request, 'أُنشئت نسخة جديدة من بيانات المثال، وحُفظت نتيجة محسوبة لها.')
-        return redirect('academics:home')
+        if AcademicTerm.objects.filter(is_example=True, name__startswith=RESET_TERM_PREFIX).count() >= MAX_RESET_TERMS:
+            messages.error(request, f'بلغ عدد نسخ المثال المعادة الحد ({MAX_RESET_TERMS}). احذف نسخًا قديمة من لوحة الإدارة أولًا.')
+            return redirect('academics:home')
+        with SolverLock() as acquired:
+            if not acquired:
+                messages.error(request, 'يوجد حساب آخر قيد التشغيل. حاول بعد قليل.')
+                return redirect('academics:home')
+            return _reset_example(request)
+    return _dashboard(request, can_reset)
+
+
+def _reset_example(request):
+    """Seed a fresh example term and save its showcase result atomically."""
+    try:
+        with transaction.atomic():
+            name = f"{RESET_TERM_PREFIX} {timezone.now():%Y%m%d%H%M%S%f}"
+            call_command('seed_example', large=True, term_name=name, verbosity=0)
+            term = AcademicTerm.objects.get(name=name)
+            baseline = solve_term(term)
+            if baseline.status not in {'OPTIMAL', 'FEASIBLE'}:
+                raise ValueError(f'تعذر حساب خط الأساس: {baseline.status}')
+            section = Section.objects.get(term=term, course__code='PROJ499', code='A')
+            scenario = solve_term(
+                term, seat_increases={section.pk: 10},
+                protected_request_ids={item.request_id for item in baseline.assignments},
+            )
+            if scenario.status not in {'OPTIMAL', 'FEASIBLE'}:
+                raise ValueError(f'تعذر حساب السيناريو: {scenario.status}')
+            save_result(
+                term, scenario, baseline_result=baseline,
+                scenario_type=OptimizationRun.Scenario.SEATS,
+                scenario_section=section, extra_seats=10,
+                scenario_settings={'section': str(section), 'extra_seats': 10},
+                recommendations=recommend_seat_increases(term, baseline),
+            )
+    except (ValueError, IntegrityError, AcademicTerm.DoesNotExist, Section.DoesNotExist):
+        logger.exception('Example reset failed')
+        messages.error(request, 'تعذرت إعادة ضبط المثال. لم تُحفظ نسخة غير مكتملة.')
+    else:
+        messages.success(request, 'أُنشئت نسخة جديدة من بيانات المثال، وحُفظت نتيجة محسوبة لها.')
+    return redirect('academics:home')
+
+
+def _dashboard(request, can_reset):
     showcase = OptimizationRun.objects.filter(
         status=OptimizationRun.Status.COMPLETED,
         term__is_example=True,

@@ -9,7 +9,7 @@ MANAGER_PERMISSIONS = {
     ('academics', 'change_course'),
     ('academics', 'delete_course'),
     ('academics', 'view_course'),
-    ('academics', 'add_academicterm'),
+    ('academics', 'reset_example_data'),
     ('optimizer', 'add_optimizationrun'),
     ('optimizer', 'view_optimizationrun'),
 }

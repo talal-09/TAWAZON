@@ -256,6 +256,14 @@ class SolverTests(TestCase):
             "تعارض المواعيد مع التوزيع المقترح",
         )
 
+    def test_already_completed_course_is_not_assigned(self):
+        student = Student.objects.create(student_number='C1', full_name='طالب أكمل المقرر')
+        request = CourseRequest.objects.create(student=student, course=self.course, term=self.term)
+        student.completed_courses.add(self.course)
+        result = solve_term(self.term)
+        self.assertEqual(result.assignments, [])
+        self.assertEqual(diagnose_unassigned(self.term, result), {str(request.pk): 'المقرر مكتمل مسبقًا'})
+
     def test_section_without_meeting_time_is_rejected(self):
         unscheduled_course = Course.objects.create(
             code="CS404", title="الشبكات"
@@ -612,6 +620,30 @@ class OptimizationPageTests(TestCase):
         page = self.client.get(response['Location'])
         self.assertContains(page, saved_name)
         self.assertNotContains(page, 'اسم تغيّر بعد التشغيل')
+
+    def test_busy_solver_rejects_second_run(self):
+        from core.throttle import SolverLock
+        self.client.force_login(self.admin)
+        with SolverLock():
+            response = self.client.post(self.url, {'term': self.term.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'يوجد حساب آخر قيد التشغيل')
+        self.assertFalse(OptimizationRun.objects.exists())
+        self.assertEqual(self.client.post(self.url, {'term': self.term.pk}).status_code, 302)
+
+    def test_graduating_total_includes_existing_enrollments(self):
+        enrolled = Enrollment.objects.select_related('request__student').get(request__term=self.term)
+        enrolled.request.student.expected_to_graduate = True
+        enrolled.request.student.save(update_fields=['expected_to_graduate'])
+        self.client.force_login(self.admin)
+        response = self.client.post(self.url, {'term': self.term.pk})
+        run = OptimizationRun.objects.get()
+        page = self.client.get(response['Location'])
+        expected_total = CourseRequest.objects.filter(
+            term=self.term, student__expected_to_graduate=True,
+        ).count()
+        self.assertEqual(page.context['graduating_requests_count'], expected_total)
+        self.assertLessEqual(run.after_graduating_assigned, expected_total)
 
     def test_csv_export_uses_saved_rows_and_escapes_formula(self):
         self.client.force_login(self.admin)

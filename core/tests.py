@@ -61,3 +61,72 @@ class AppRoutesTests(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertFalse(get_user_model().objects.filter(username='newviewer').exists())
+
+
+class DebugSettingTests(TestCase):
+    """DEBUG must stay off unless DJANGO_DEBUG=1 is set explicitly."""
+
+    def _load_settings(self, env, env_file_exists=True):
+        import importlib
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        import TAWAZON.settings as project_settings
+
+        clean_env = {k: v for k, v in os.environ.items() if k not in ('DJANGO_DEBUG', 'DJANGO_SECRET_KEY')}
+        clean_env.update(env)
+        with mock.patch.dict(os.environ, clean_env, clear=True):
+            if env_file_exists:
+                return importlib.reload(project_settings)
+            with mock.patch.object(Path, 'is_file', return_value=False):
+                return importlib.reload(project_settings)
+
+    def tearDown(self):
+        import importlib
+        import TAWAZON.settings as project_settings
+        importlib.reload(project_settings)
+
+    def test_debug_is_off_without_explicit_setting(self):
+        loaded = self._load_settings({}, env_file_exists=False)
+        self.assertFalse(loaded.DEBUG)
+        self.assertEqual(loaded.SECRET_KEY, '')
+
+    def test_debug_only_turns_on_with_value_one(self):
+        self.assertTrue(self._load_settings({'DJANGO_DEBUG': '1'}).DEBUG)
+        for value in ('0', 'true', 'False'):
+            with self.subTest(value=value):
+                self.assertFalse(self._load_settings({'DJANGO_DEBUG': value}).DEBUG)
+
+
+class LoginThrottleTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = get_user_model().objects.create_user(username='member', password='Correct-Pass-2026')
+        self.url = reverse('core:login')
+
+    def tearDown(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_login_blocked_after_repeated_failures(self):
+        for _ in range(5):
+            response = self.client.post(self.url, {'username': 'member', 'password': 'wrong'})
+            self.assertEqual(response.status_code, 200)
+        blocked = self.client.post(self.url, {'username': 'member', 'password': 'Correct-Pass-2026'})
+        self.assertEqual(blocked.status_code, 429)
+        self.assertContains(blocked, 'محاولات دخول خاطئة كثيرة', status_code=429)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_successful_login_clears_failures(self):
+        for _ in range(4):
+            self.client.post(self.url, {'username': 'member', 'password': 'wrong'})
+        response = self.client.post(self.url, {'username': 'member', 'password': 'Correct-Pass-2026'})
+        self.assertEqual(response.status_code, 302)
+
+    def test_admin_login_uses_site_login(self):
+        response = self.client.get('/admin/login/?next=/admin/')
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith(self.url))
+        self.assertIn('next=/admin/', response['Location'])
