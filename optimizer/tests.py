@@ -264,6 +264,18 @@ class SolverTests(TestCase):
         self.assertEqual(result.assignments, [])
         self.assertEqual(diagnose_unassigned(self.term, result), {str(request.pk): 'المقرر مكتمل مسبقًا'})
 
+    def test_solver_refuses_oversized_input(self):
+        from unittest import mock
+        student = Student.objects.create(student_number='S1', full_name='طالب')
+        CourseRequest.objects.create(student=student, course=self.course, term=self.term)
+        CourseRequest.objects.create(
+            student=Student.objects.create(student_number='S2', full_name='طالب 2'),
+            course=self.course, term=self.term,
+        )
+        with mock.patch('optimizer.services.solver.MAX_REQUESTS', 1):
+            with self.assertRaisesMessage(ValueError, 'يتجاوز الحد'):
+                solve_term(self.term)
+
     def test_section_without_meeting_time_is_rejected(self):
         unscheduled_course = Course.objects.create(
             code="CS404", title="الشبكات"
@@ -609,6 +621,39 @@ class OptimizationPageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(list(section.meeting_times.values_list('weekday', 'start_time', 'end_time')), old_slot)
 
+    def test_move_time_supports_sections_with_several_meetings(self):
+        self.client.force_login(self.admin)
+        section = Section.objects.get(term=self.term, course__code='CS401', code='A')
+        kept = section.meeting_times.get()
+        moved = MeetingTime.objects.create(
+            section=section, weekday=MeetingTime.Weekday.WEDNESDAY, start_time=time(11), end_time=time(12),
+        )
+        base = {'action': 'move_time', 'term': self.term.pk, 'section': section.pk,
+                'weekday': 3, 'start_time': '13:00', 'end_time': '14:00'}
+
+        missing = self.client.post(self.url, base)
+        self.assertEqual(missing.status_code, 200)
+        self.assertContains(missing, 'اختر المحاضرة المراد نقلها')
+
+        other = MeetingTime.objects.exclude(section=section).first()
+        wrong = self.client.post(self.url, {**base, 'meeting': other.pk})
+        self.assertContains(wrong, 'المحاضرة يجب أن تتبع الشعبة المحددة')
+
+        clash = self.client.post(self.url, {
+            **base, 'meeting': moved.pk, 'weekday': kept.weekday,
+            'start_time': kept.start_time.strftime('%H:%M'), 'end_time': kept.end_time.strftime('%H:%M'),
+        })
+        self.assertContains(clash, 'يتعارض مع محاضرة أخرى للشعبة نفسها')
+        self.assertFalse(OptimizationRun.objects.exists())
+
+        response = self.client.post(self.url, {**base, 'meeting': moved.pk})
+        self.assertEqual(response.status_code, 302)
+        run = OptimizationRun.objects.get()
+        self.assertEqual(run.scenario_settings['meeting_id'], moved.pk)
+        self.assertEqual(section.meeting_times.count(), 2)
+        moved.refresh_from_db()
+        self.assertEqual((moved.weekday, moved.start_time), (MeetingTime.Weekday.WEDNESDAY, time(11)))
+
     def test_saved_rows_do_not_change_with_live_student_name(self):
         self.client.force_login(self.admin)
         response = self.client.post(self.url, {'term': self.term.pk})
@@ -655,7 +700,10 @@ class OptimizationPageTests(TestCase):
         run.save(update_fields=['proposal_snapshot'])
         response = self.client.get(reverse('optimizer:export_csv', args=[run.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertIn("'=1+1", response.content.decode('utf-8-sig'))
+        content = response.content.decode('utf-8-sig')
+        self.assertIn("'=1+1", content)
+        self.assertIn('رمز المقرر', content.splitlines()[0])
+        self.assertIn(rows[0]['course_code'], content)
 
     def test_reset_requires_permission_and_creates_new_example(self):
         reset_url = reverse('academics:home')

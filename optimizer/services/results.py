@@ -1,4 +1,4 @@
-﻿"""Persist a self-contained optimization result for audit and public example views."""
+"""Persist a self-contained optimization result for audit and public example views."""
 
 import hashlib
 import json

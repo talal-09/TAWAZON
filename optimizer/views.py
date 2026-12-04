@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 import logging
 
 from django.contrib.admin.views.decorators import staff_member_required
@@ -65,17 +65,26 @@ def _scenario_data(action, cleaned):
         }
     if action == 'move_time':
         section = cleaned['section']
+        moved = cleaned['meeting']
         slot = {
             'weekday': int(cleaned['weekday']),
             'start_time': cleaned['start_time'],
             'end_time': cleaned['end_time'],
         }
+        # Keep the section's other meetings and replace only the chosen one.
+        kept = [
+            {'weekday': item.weekday, 'start_time': item.start_time, 'end_time': item.end_time}
+            for item in section.meeting_times.exclude(pk=moved.pk)
+        ]
         return {
             'scenario_type': OptimizationRun.Scenario.MOVE_TIME,
             'scenario_section': section,
-            'meeting_changes': {section.pk: [slot]},
+            'meeting_changes': {section.pk: [*kept, slot]},
             'scenario_settings': {
-                'section_id': section.pk, 'section': str(section),
+                'section_id': section.pk, 'section': str(section), 'meeting_id': moved.pk,
+                'old_weekday': moved.weekday,
+                'old_start_time': moved.start_time.strftime('%H:%M'),
+                'old_end_time': moved.end_time.strftime('%H:%M'),
                 'weekday': slot['weekday'],
                 'start_time': slot['start_time'].strftime('%H:%M'),
                 'end_time': slot['end_time'].strftime('%H:%M'),
@@ -277,7 +286,7 @@ def export_csv(request, run_id):
     response['Content-Disposition'] = f'attachment; filename="tawazon-run-{run.pk}.csv"'
     response.write('\ufeff')
     writer = csv.writer(response)
-    writer.writerow(['الحالة', 'الطالب', 'الرقم الجامعي', 'المقرر', 'الشعبة', 'الأولوية', 'تفسير محتمل'])
+    writer.writerow(['الحالة', 'الطالب', 'الرقم الجامعي', 'رمز المقرر', 'المقرر', 'الشعبة', 'الأولوية', 'تفسير محتمل'])
     for status, rows in (('مقترح', proposals), ('دون مقعد', unassigned)):
         for row in rows:
             priority = 'متوقع تخرجه' if row.get('graduating') else (
@@ -285,7 +294,8 @@ def export_csv(request, run_id):
             )
             writer.writerow([
                 status, _safe_csv(row.get('student_name')), _safe_csv(row.get('student_number')),
-                _safe_csv(row.get('course_title')), _safe_csv(row.get('section_code')),
+                _safe_csv(row.get('course_code')), _safe_csv(row.get('course_title')),
+                _safe_csv(row.get('section_code')),
                 priority, _safe_csv(row.get('reason')),
             ])
     return response

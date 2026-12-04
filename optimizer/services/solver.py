@@ -1,4 +1,4 @@
-﻿"""Course assignment with explicit academic priorities and isolated scenarios."""
+"""Course assignment with explicit academic priorities and isolated scenarios."""
 
 import logging
 from collections import Counter, defaultdict
@@ -10,6 +10,7 @@ from ortools.sat.python import cp_model
 from academics.models import CourseRequest, Enrollment, Section
 
 POLICY_VERSION = "2.1"
+MAX_REQUESTS = 20_000
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +231,9 @@ def solve_term(
             coverage_variables.append(covered)
 
     n = max(1, len(requests))
+    # Priority weights grow as n^3; keep the objective inside CP-SAT's 64-bit range.
+    if n > MAX_REQUESTS:
+        raise ValueError(f"عدد الطلبات ({n}) يتجاوز الحد الذي يدعمه المحرك ({MAX_REQUESTS}).")
     required_weight = (n + 1) ** 3
     graduating_weight = (n + 1) ** 2
     coverage_weight = n + 1

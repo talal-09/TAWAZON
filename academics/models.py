@@ -1,6 +1,6 @@
 from django.db import models
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 
 class AcademicTerm(models.Model):
@@ -20,7 +20,9 @@ class Student(models.Model):
     student_number = models.CharField('الرقم الجامعي', max_length=30, unique=True)
     full_name = models.CharField('اسم الطالب', max_length=150)
     expected_to_graduate = models.BooleanField('متوقع تخرجه', default=False)
-    max_credit_hours = models.PositiveSmallIntegerField('أقصى ساعات للفصل', default=18)
+    max_credit_hours = models.PositiveSmallIntegerField(
+        'أقصى ساعات للفصل', default=18, validators=[MinValueValidator(1), MaxValueValidator(30)],
+    )
     completed_courses = models.ManyToManyField('Course', blank=True, related_name='students_completed', verbose_name='مقررات مكتملة')
 
     class Meta:
@@ -34,7 +36,9 @@ class Student(models.Model):
 class Course(models.Model):
     code = models.CharField('رمز المقرر', max_length=20, unique=True)
     title = models.CharField('اسم المقرر', max_length=150)
-    credit_hours = models.PositiveSmallIntegerField('الساعات المعتمدة', default=3, validators=[MinValueValidator(1)])
+    credit_hours = models.PositiveSmallIntegerField(
+        'الساعات المعتمدة', default=3, validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
     prerequisites = models.ManyToManyField('self', blank=True, symmetrical=False, related_name='opens_courses', verbose_name='المتطلبات السابقة')
 
     class Meta:
@@ -49,7 +53,7 @@ class Section(models.Model):
     term = models.ForeignKey(AcademicTerm, on_delete=models.PROTECT, related_name='sections', verbose_name='الفصل الدراسي')
     course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name='sections', verbose_name='المقرر')
     code = models.CharField('رمز الشعبة', max_length=20)
-    capacity = models.PositiveIntegerField('السعة', validators=[MinValueValidator(1)])
+    capacity = models.PositiveIntegerField('السعة', validators=[MinValueValidator(1), MaxValueValidator(1000)])
 
     class Meta:
         verbose_name = 'شعبة'

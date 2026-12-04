@@ -39,6 +39,16 @@ class AcademicModelTests(TestCase):
             Enrollment.objects.create(request=self.request, section=other_section)
         self.assertFalse(Enrollment.objects.exists())
 
+    def test_numeric_fields_have_upper_limits(self):
+        for obj in (
+            Course(code='BIG1', title='مقرر', credit_hours=13),
+            Student(student_number='B1', full_name='طالب', max_credit_hours=31),
+            Student(student_number='B2', full_name='طالب', max_credit_hours=0),
+            Section(term=self.term, course=self.course, code='Z', capacity=1001),
+        ):
+            with self.subTest(obj=type(obj).__name__), self.assertRaises(ValidationError):
+                obj.full_clean()
+
     def test_request_for_completed_course_is_rejected(self):
         self.student.completed_courses.add(self.other_course)
         with self.assertRaises(ValidationError):
