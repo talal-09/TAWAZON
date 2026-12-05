@@ -1,18 +1,16 @@
 {% extends 'core/base.html' %}
-{% block title %}{% if mode == 'register' %}إنشاء حساب{% else %}تسجيل الدخول{% endif %}{% endblock %}
+{% block title %}{% if mode == 'register' %}إنشاء حساب{% else %}دخول الموظفين{% endif %}{% endblock %}
 {% block content %}
-<section class="card sheet" aria-labelledby="account-title">
-  <h1 id="account-title">{% if mode == 'register' %}إنشاء حساب{% else %}تسجيل الدخول{% endif %}</h1>
-  <p>{% if mode == 'register' %}الحساب يتيح لك متابعة النتائج العامة. صلاحيات الإدارة يمنحها مسؤول النظام.{% else %}حساب الإدارة المخوّل يشغّل السيناريوهات ويطّلع على تفاصيل الطلاب.{% endif %}</p>
+<section class="sheet sheet-narrow" aria-labelledby="account-title">
+  <h1 id="account-title">{% if mode == 'register' %}إنشاء حساب{% else %}دخول الموظفين{% endif %}</h1>
+  <p class="lede">{% if mode == 'register' %}الحساب الجديد يرى الأرقام العامة فقط. صلاحيات موظفي التسجيل يمنحها مدير النظام.{% else %}للموظفين المخوّلين: إدارة بيانات الفصل، وتجربة القرارات، وتطبيق النتائج.{% endif %}</p>
   <form method="post" class="form" novalidate>{% csrf_token %}
     {% if mode == 'login' %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    {% if blocked_message %}<div class="form-error" role="alert">{{ blocked_message }}</div>{% endif %}
-    {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-    {% for field in form %}
-    <div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}</div>
-    {% endfor %}
-    <button class="button" type="submit">{% if mode == 'register' %}إنشاء الحساب{% else %}دخول{% endif %}</button>
+    {% if blocked_message %}<div class="notice notice-error" role="alert"><p>{{ blocked_message }}</p></div>{% endif %}
+    {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    {% for field in form %}{% include 'includes/field.html' %}{% endfor %}
+    <div class="form-actions"><button class="btn btn-primary btn-block" type="submit">{% if mode == 'register' %}إنشاء الحساب{% else %}دخول{% endif %}</button></div>
   </form>
-  <p class="muted small footnote">{% if mode == 'register' %}لديك حساب؟ <a href="{% url 'core:login' %}">سجّل الدخول</a>{% else %}ليس لديك حساب؟ <a href="{% url 'core:register' %}">أنشئ حسابًا</a>{% endif %}</p>
+  <p class="help">{% if mode == 'register' %}لديك حساب؟ <a href="{% url 'core:login' %}">ادخل</a>{% else %}ليس لديك حساب؟ <a href="{% url 'core:register' %}">أنشئ حسابًا</a>{% endif %}</p>
 </section>
 {% endblock %}

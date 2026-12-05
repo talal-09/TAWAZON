@@ -411,7 +411,7 @@ class ExampleDataTests(TestCase):
             for row in run.unassigned_snapshot
         ), 4)
         page = self.client.get(reverse('optimizer:home'), {'run': run.pk})
-        self.assertContains(page, 'من أصل 60 طلبًا')
+        self.assertEqual(page.context['graduating_requests_count'], 60)
         self.assertEqual(page.context['unassigned_student_count'], 66)
         self.assertEqual(page.context['unassigned_graduating_student_count'], 10)
         self.assertContains(page, 'تخص 66 طالبًا')
@@ -476,8 +476,8 @@ class OptimizationPageTests(TestCase):
         page = self.client.get(response['Location'])
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.context['run'], run)
-        self.assertContains(page, 'المقترح بعد التوزيع')
-        self.assertContains(page, 'طلبات لم تجد مقعدًا')
+        self.assertContains(page, 'بعد التوزيع')
+        self.assertContains(page, 'طلبات بقيت بلا مقعد')
         self.assertContains(page, 'تفسير محتمل')
         self.assertContains(page, 'كيف يقرر المحرك')
         self.assertNotContains(page, 'بصمة البيانات:')
@@ -532,8 +532,8 @@ class OptimizationPageTests(TestCase):
         section.refresh_from_db()
         self.assertEqual(section.capacity, original_capacity)
         page = self.client.get(response['Location'])
-        self.assertContains(page, 'المقترح في خط الأساس')
-        self.assertContains(page, 'طلبات إضافية حصلت على مقعد')
+        self.assertContains(page, 'خط الأساس')
+        self.assertContains(page, 'طلبًا إضافيًا تحصل على مقعد')
 
     def test_scenario_rejects_section_from_another_term_and_excess_seats(self):
         self.client.force_login(self.admin)

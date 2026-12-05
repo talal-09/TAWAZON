@@ -1,0 +1,7 @@
+{% if page.has_other_pages %}
+<nav class="pager" aria-label="الصفحات">
+  {% if page.has_previous %}<a class="btn btn-sm" href="?{% for key, value in request.GET.items %}{% if key != 'page' %}{{ key|urlencode }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}page={{ page.previous_page_number }}" rel="prev">السابق</a>{% endif %}
+  <span>صفحة <span class="num">{{ page.number }}</span> من <span class="num">{{ page.paginator.num_pages }}</span></span>
+  {% if page.has_next %}<a class="btn btn-sm" href="?{% for key, value in request.GET.items %}{% if key != 'page' %}{{ key|urlencode }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}page={{ page.next_page_number }}" rel="next">التالي</a>{% endif %}
+</nav>
+{% endif %}

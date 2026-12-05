@@ -5,13 +5,15 @@ from django.db import transaction
 
 
 MANAGER_PERMISSIONS = {
-    ('academics', 'add_course'),
-    ('academics', 'change_course'),
-    ('academics', 'delete_course'),
-    ('academics', 'view_course'),
+    *(('academics', f'{action}_{model}')
+      for model in ('academicterm', 'course', 'section', 'meetingtime', 'student', 'courserequest', 'enrollment')
+      for action in ('add', 'change', 'delete', 'view')),
     ('academics', 'reset_example_data'),
     ('optimizer', 'add_optimizationrun'),
     ('optimizer', 'view_optimizationrun'),
+    ('optimizer', 'add_resultapplication'),
+    ('optimizer', 'change_resultapplication'),
+    ('optimizer', 'view_resultapplication'),
 }
 
 

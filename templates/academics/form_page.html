@@ -1,0 +1,16 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="المسار"><a href="{{ back_url }}">{{ eyebrow }}</a><span aria-hidden="true">‹</span><span aria-current="page">{{ heading }}</span></nav>
+<section class="sheet" aria-labelledby="form-title">
+  <h1 id="form-title">{{ heading }}</h1>
+  <form method="post" class="form" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    {% for field in form %}{% include 'includes/field.html' %}{% endfor %}
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">{{ submit }}</button>
+      <a class="btn btn-quiet" href="{{ back_url }}">إلغاء</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends 'core/base.html' %}
+{% block title %}تقرير النتيجة {{ run.pk }}{% endblock %}
+{% block body_class %} is-report{% endblock %}
+{% block content %}
+<nav class="crumbs no-print" aria-label="المسار"><a href="{% url 'optimizer:home' %}?run={{ run.pk }}">السيناريوهات والنتائج</a><span aria-hidden="true">‹</span><span aria-current="page">التقرير</span></nav>
+<article class="report">
+  <header class="report-head">
+    <div>
+      <h1>تقرير توزيع المقاعد</h1>
+      <p class="lede">{{ run.term.name }} · {{ run.get_scenario_type_display }}{% if run.scenario_type == 'seats' and run.scenario_section %}: <span class="num">+{{ run.extra_seats }}</span> مقاعد في {{ run.scenario_section.course.code }} · {{ run.scenario_section.code }}{% endif %}</p>
+      <p class="meta">نتيجة رقم <span class="num">{{ run.pk }}</span> · حُسبت {{ run.created_at|date:"j F Y، H:i" }} · طُبع {{ generated_at|date:"j F Y، H:i" }}</p>
+    </div>
+    <div class="head-actions no-print">
+      <button class="btn btn-primary" type="button" data-print hidden>اطبع التقرير</button>
+      <a class="btn btn-quiet" href="{% url 'optimizer:export_csv' run.pk %}">تصدير CSV</a>
+    </div>
+  </header>
+  <p class="report-status">{% if application and application.run_id == run.pk %}<strong>الحالة: مطبّقة</strong> منذ {{ application.applied_at|date:"j F Y" }}.{% else %}<strong>الحالة: مقترحة</strong>، لم تُطبَّق على التسجيلات الفعلية.{% endif %}</p>
+
+  <dl class="metrics">
+    <div><dt>الطلبات</dt><dd class="num">{{ run.total_requests }}</dd></div>
+    <div><dt>تحصل على مقعد</dt><dd class="num">{{ run.after_assigned }}</dd><p>خط الأساس {{ run.baseline_after_assigned }}</p></div>
+    <div><dt>بلا مقعد</dt><dd class="num">{{ unassigned_count }}</dd></div>
+    <div><dt>طلبات المتوقع تخرجهم بمقعد</dt><dd class="num">{{ run.after_graduating_assigned }}</dd><p>خط الأساس {{ run.baseline_graduating_assigned }}</p></div>
+  </dl>
+
+  <section aria-labelledby="courses-title">
+    <h2 id="courses-title">المقررات</h2>
+    <table class="data">
+      <thead><tr><th scope="col">المقرر</th><th scope="col" class="n">الطلبات</th><th scope="col" class="n">المقاعد</th><th scope="col" class="n">بمقعد</th><th scope="col" class="n">بلا مقعد</th></tr></thead>
+      <tbody>{% for row in courses %}<tr><th scope="row">{{ row.title }} <span class="code">{{ row.code }}</span></th><td class="n num">{{ row.requests }}</td><td class="n num">{{ row.seats }}</td><td class="n num">{{ row.assigned }}</td><td class="n num">{% if row.unassigned %}<strong>{{ row.unassigned }}</strong>{% else %}0{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="grad-title">
+    <h2 id="grad-title">متوقع تخرجهم دون مقعد <span class="count num">{{ graduating_unassigned|length }}</span></h2>
+    {% if graduating_unassigned %}
+    <table class="data">
+      <thead><tr><th scope="col">الطالب</th><th scope="col">الرقم الجامعي</th><th scope="col">المقرر</th><th scope="col">تفسير محتمل</th></tr></thead>
+      <tbody>{% for row in graduating_unassigned %}<tr><th scope="row">{{ row.student_name }}</th><td><span class="num" dir="ltr">{{ row.student_number }}</span></td><td>{{ row.course_title }} <span class="code">{{ row.course_code }}</span></td><td>{{ row.reason }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p>حصل كل المتوقع تخرجهم على مقاعد طلباتهم.</p>{% endif %}
+  </section>
+
+  <section aria-labelledby="reasons-title">
+    <h2 id="reasons-title">الطلبات بلا مقعد حسب السبب</h2>
+    {% for reason, rows in by_reason %}
+    <h3>{{ reason }} <span class="count num">{{ rows|length }}</span></h3>
+    <table class="data compact">
+      <thead><tr><th scope="col">المقرر</th><th scope="col">الطالب</th><th scope="col">الرقم الجامعي</th></tr></thead>
+      <tbody>{% for row in rows %}<tr><td><span class="code">{{ row.course_code }}</span></td><td>{{ row.student_name }}</td><td><span class="num" dir="ltr">{{ row.student_number }}</span></td></tr>{% endfor %}</tbody>
+    </table>
+    {% empty %}<p>لا توجد طلبات بلا مقعد.</p>{% endfor %}
+  </section>
+  <p class="help">الأولوية: المطلوب للتخرج، ثم المتوقع تخرجهم، ثم مقرر لكل طالب، ثم أكبر عدد من الطلبات؛ دون تعارض مواعيد أو تجاوز للساعات أو المتطلبات. التفسير لكل طلب محتمل وليس قطعيًا.</p>
+</article>
+{% endblock %}

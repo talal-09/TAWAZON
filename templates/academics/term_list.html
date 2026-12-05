@@ -1,0 +1,29 @@
+{% extends 'core/base.html' %}
+{% block title %}الفصول الدراسية{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>الفصول الدراسية</h1><p class="lede">اختر الفصل الذي تعمل عليه من أعلى الصفحة. الفصل العام تظهر أرقامه للزوار دون أسماء.</p></div>
+  {% if perms_term.add %}<div class="head-actions"><a class="btn btn-primary" href="{% url 'academics:term_create' %}">فصل جديد</a></div>{% endif %}
+</header>
+<div class="table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">الفصل</th><th scope="col" class="n">الشعب</th><th scope="col" class="n">الطلبات</th><th scope="col">الظهور</th><th scope="col"><span class="sr-only">إجراءات</span></th></tr></thead>
+    <tbody>
+      {% for term in terms %}
+      <tr{% if term.pk == current_term.pk %} class="is-current"{% endif %}>
+        <th scope="row"><a href="{% url 'academics:home' %}?term={{ term.pk }}">{{ term.name }}</a>{% if term.pk == current_term.pk %} <span class="tag tag-info">الحالي</span>{% endif %}</th>
+        <td class="n num">{{ term.sections_total }}</td>
+        <td class="n num">{{ term.requests_total }}</td>
+        <td>{% if term.is_example %}<span class="tag tag-ok">عام</span>{% else %}<span class="tag">داخلي</span>{% endif %}</td>
+        <td class="row-actions">
+          {% if perms_term.change %}<a href="{% url 'academics:term_edit' term.pk %}">تعديل<span class="sr-only"> {{ term.name }}</span></a>{% endif %}
+          {% if perms_term.delete %}<a class="danger" href="{% url 'academics:term_delete' term.pk %}">حذف<span class="sr-only"> {{ term.name }}</span></a>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty-cell">لا توجد فصول بعد.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends 'core/base.html' %}
+{% block title %}المقررات{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>المقررات</h1><p class="lede">الكتالوج مشترك بين الفصول. الأعداد تخص {{ term.name|default:"الفصل الحالي" }}.</p></div>
+  <div class="head-actions">
+    {% if perms_course.add %}<a class="btn btn-quiet" href="{% url 'academics:import' %}?kind=courses">استيراد</a><a class="btn btn-primary" href="{% url 'academics:course_create' %}">مقرر جديد</a>{% endif %}
+  </div>
+</header>
+<div class="table-tools"><label for="course-filter">تصفية</label><input id="course-filter" type="search" data-filter="course-table" placeholder="رمز أو اسم المقرر" autocomplete="off"></div>
+<div class="table-wrap" id="course-catalog">
+  <table class="data" id="course-table">
+    <thead><tr><th scope="col">الرمز</th><th scope="col">المقرر</th><th scope="col" class="n">الساعات</th><th scope="col">المتطلبات السابقة</th><th scope="col" class="n">الشعب</th><th scope="col" class="n">الطلبات</th>{% if perms_course.change or perms_course.delete %}<th scope="col"><span class="sr-only">إجراءات</span></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for course in courses %}
+      <tr>
+        <td><span class="code">{{ course.code }}</span></td>
+        <th scope="row">{{ course.title }}</th>
+        <td class="n num">{{ course.credit_hours }}</td>
+        <td>{% for item in course.prerequisites.all %}<span class="code">{{ item.code }}</span>{% if not forloop.last %} {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+        <td class="n num">{{ course.term_sections }}</td>
+        <td class="n num">{{ course.term_requests }}</td>
+        {% if perms_course.change or perms_course.delete %}
+        <td class="row-actions">
+          {% if perms_course.change %}<a href="{% url 'academics:course_edit' course.pk %}">تعديل<span class="sr-only"> {{ course.title }}</span></a>{% endif %}
+          {% if perms_course.delete %}<a class="danger" href="{% url 'academics:course_delete' course.pk %}">حذف<span class="sr-only"> {{ course.title }}</span></a>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="empty-cell">لا توجد مقررات. أضف مقررًا أو استورد الكتالوج من ملف.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

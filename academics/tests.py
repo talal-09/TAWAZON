@@ -122,25 +122,25 @@ class CourseManagementTests(TestCase):
             ('academics:course_delete', [self.course.pk]),
         ):
             self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 403)
-        response = self.client.get(reverse('academics:home'))
-        self.assertNotContains(response, 'إدارة المقررات')
+        self.assertEqual(self.client.get(reverse('academics:courses')).status_code, 403)
+        self.assertNotContains(self.client.get(reverse('academics:home')), 'href="/academics/courses/"')
 
     def test_staff_without_permission_cannot_manage_courses(self):
         self.grant()
         self.assertEqual(self.client.get(reverse('academics:course_create')).status_code, 403)
 
     def test_create_edit_and_delete_unlinked_course(self):
-        self.grant('add_course', 'change_course', 'delete_course')
-        response = self.client.get(reverse('academics:home'))
-        self.assertContains(response, 'إدارة المقررات')
-        self.assertContains(response, 'إضافة مقرر')
+        self.grant('view_course', 'add_course', 'change_course', 'delete_course')
+        response = self.client.get(reverse('academics:courses'))
+        self.assertContains(response, 'المقررات')
+        self.assertContains(response, 'مقرر جديد')
 
         response = self.client.post(reverse('academics:course_create'), {
             'code': ' ai301 ', 'title': 'الذكاء الاصطناعي', 'credit_hours': 3,
         })
         self.assertEqual(response.status_code, 302)
         added = Course.objects.get(code='AI301')
-        self.assertContains(self.client.get(reverse('academics:home')), 'الذكاء الاصطناعي')
+        self.assertContains(self.client.get(reverse('academics:courses')), 'الذكاء الاصطناعي')
 
         response = self.client.post(reverse('academics:course_edit', args=[added.pk]), {
             'code': 'AI301', 'title': 'مبادئ الذكاء الاصطناعي', 'credit_hours': 4,
@@ -169,7 +169,7 @@ class CourseManagementTests(TestCase):
         student = Student.objects.create(student_number='439000001', full_name='طالب')
         CourseRequest.objects.create(student=student, term=term, course=self.course)
         url = reverse('academics:course_delete', args=[self.course.pk])
-        self.assertContains(self.client.get(url), 'لا يمكن حذف هذا المقرر')
+        self.assertContains(self.client.get(url), 'لا يمكن حذف مقرر مرتبط')
         self.assertEqual(self.client.post(url).status_code, 302)
         self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
         self.assertEqual(CourseRequest.objects.filter(course=self.course).count(), 1)
@@ -185,11 +185,11 @@ class CourseManagementTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get(reverse('academics:home')), 'مقرر الذكاء المتقدم')
         result_page = self.client.get(reverse('optimizer:home'), {'run': run.pk})
-        self.assertContains(result_page, 'تغيّرت بيانات هذا الفصل')
+        self.assertContains(result_page, 'تغيّرت بيانات الفصل بعد حساب هذه النتيجة')
 
     def test_adding_and_deleting_unlinked_course_does_not_change_request_totals(self):
         call_command('prepare_showcase', stdout=StringIO())
-        self.grant('add_course', 'delete_course')
+        self.grant('view_course', 'add_course', 'delete_course')
         term = AcademicTerm.objects.get(name=LARGE_EXAMPLE_TERM_NAME)
         before = self.client.get(reverse('academics:home'))
         self.assertEqual((before.context['requests_count'],
@@ -199,7 +199,7 @@ class CourseManagementTests(TestCase):
             'code': 'EXTRA101', 'title': 'مقرر جديد', 'credit_hours': 3,
         }).status_code, 302)
         added = Course.objects.get(code='EXTRA101')
-        self.assertContains(self.client.get(reverse('academics:home')), 'مقرر جديد')
+        self.assertContains(self.client.get(reverse('academics:courses')), 'EXTRA101')
         self.assertFalse(CourseRequest.objects.filter(term=term, course=added).exists())
 
         self.assertEqual(self.client.post(reverse('academics:course_delete', args=[added.pk])).status_code, 302)

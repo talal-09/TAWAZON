@@ -1,0 +1,46 @@
+{% extends 'core/base.html' %}
+{% block title %}الشعب والمواعيد{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>الشعب والمواعيد</h1><p class="lede">{{ term.name }} · السعة والمسجلون في كل شعبة، مجمّعة حسب المقرر.</p></div>
+  <div class="head-actions">
+    {% if perms_section.add %}<a class="btn btn-quiet" href="{% url 'academics:import' %}?kind=sections">استيراد</a><a class="btn btn-primary" href="{% url 'academics:section_create' %}">شعبة جديدة</a>{% endif %}
+  </div>
+</header>
+{% for group in groups %}
+<section class="panel course-group" aria-labelledby="course-{{ group.course.pk }}">
+  <div class="panel-head">
+    <h2 id="course-{{ group.course.pk }}">{{ group.course.title }} <span class="code">{{ group.course.code }}</span></h2>
+    <p class="figures"><span class="num">{{ group.requests }}</span> طلبًا · <span class="num">{{ group.seats }}</span> مقعدًا{% if group.gap %} · <span class="tag tag-alert">عجز <span class="num">{{ group.gap }}</span></span>{% endif %}</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data fixed">
+      <colgroup><col style="width:9%"><col><col style="width:10%"><col style="width:11%"><col style="width:16%">{% if perms_section.change or perms_section.delete %}<col style="width:14%">{% endif %}</colgroup>
+      <thead><tr><th scope="col">الشعبة</th><th scope="col">المواعيد</th><th scope="col" class="n">السعة</th><th scope="col" class="n">المسجلون</th><th scope="col">الإشغال</th>{% if perms_section.change or perms_section.delete %}<th scope="col"><span class="sr-only">إجراءات</span></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for section in group.sections %}
+        <tr>
+          <th scope="row"><span class="code">{{ section.code }}</span></th>
+          <td>{% for meeting in section.meeting_times.all %}<span class="slot">{{ meeting.get_weekday_display }} <span class="num">{{ meeting.start_time|time:"H:i" }}–{{ meeting.end_time|time:"H:i" }}</span></span>{% empty %}<span class="tag tag-warn">بلا موعد</span>{% endfor %}</td>
+          <td class="n num">{{ section.capacity }}</td>
+          <td class="n num">{{ section.enrolled }}</td>
+          <td><span class="fill" role="img" aria-label="{{ section.enrolled }} من {{ section.capacity }}"><i style="--w: {% widthratio section.enrolled section.capacity 100 %}%"></i></span></td>
+          {% if perms_section.change or perms_section.delete %}
+          <td class="row-actions">
+            {% if perms_section.change %}<a href="{% url 'academics:section_edit' section.pk %}">تعديل<span class="sr-only"> الشعبة {{ section.code }}</span></a>{% endif %}
+            {% if perms_section.delete %}<a class="danger" href="{% url 'academics:section_delete' section.pk %}">حذف<span class="sr-only"> الشعبة {{ section.code }}</span></a>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% empty %}
+<div class="empty">
+  <p>لا توجد شعب في هذا الفصل.</p>
+  {% if perms_section.add %}<p class="actions"><a class="btn btn-primary" href="{% url 'academics:section_create' %}">شعبة جديدة</a><a class="btn" href="{% url 'academics:import' %}?kind=sections">استورد من ملف</a></p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

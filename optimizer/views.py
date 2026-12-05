@@ -1,21 +1,27 @@
 import csv
 import logging
 
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from collections import Counter
 
-from academics.models import CourseRequest
+from django.db.models import Count, Sum
+from django.utils import timezone
+
+from academics.models import Course, CourseRequest, Section
+from academics.terms import selected_term
+from core.access import require_staff_perm, staff_can
 
 from core.throttle import SolverLock
 
 from .forms import MoveTimeForm, NewSectionForm, OptimizationForm, ScenarioForm
-from .models import OptimizationRun
+from .models import OptimizationRun, ResultApplication
+from .services.apply import ApplyError, active_application, apply_blocker, apply_run, undo_application
 from .services.results import fingerprint_term, save_result
 from .services.solver import recommend_seat_increases, solve_term
 
@@ -30,7 +36,7 @@ FORM_CLASSES = {
 
 
 def _can_view_details(user):
-    return user.is_authenticated and user.is_staff and user.has_perm('optimizer.view_optimizationrun')
+    return staff_can(user, 'optimizer.view_optimizationrun')
 
 
 def _scenario_data(action, cleaned):
@@ -190,11 +196,12 @@ def home(request):
             raise Http404
         run = get_object_or_404(runs, pk=run_id)
     else:
-        run = runs.first()
+        term = selected_term(request)
+        run = (runs.filter(term=term).first() if term else None) or runs.first()
 
     if run:
         if request.method == 'GET':
-            initial = {'term': run.term}
+            initial = {'term': selected_term(request) or run.term}
             forms = {key: form_class(initial=initial) for key, form_class in FORM_CLASSES.items()}
             if run.scenario_section_id:
                 forms['scenario'] = ScenarioForm(initial={
@@ -268,7 +275,101 @@ def home(request):
         'term_label': run.scenario_settings.get('term_name', run.term.name) if run else '',
         'unassigned_count': len(run.unassigned_request_ids) if run else 0,
         'reason_breakdown': _reason_breakdown(run),
-        'recent_runs': list(runs[:8]) if can_view_details else [],
+        'recent_runs': list(runs.filter(term=run.term)[:8]) if can_view_details and run else [],
+        **_application_context(request, run),
+    })
+
+
+def _application_context(request, run):
+    if not run or not _can_view_details(request.user):
+        return {}
+    current = active_application(run.term)
+    return {
+        'application': current if current and current.run_id == run.pk else None,
+        'other_application': current if current and current.run_id != run.pk else None,
+        'apply_blocker': apply_blocker(run),
+        'can_apply': staff_can(request.user, 'optimizer.add_resultapplication'),
+        'can_undo': staff_can(request.user, 'optimizer.change_resultapplication'),
+    }
+
+
+@require_POST
+def apply_result(request, run_id):
+    require_staff_perm(request.user, 'optimizer.add_resultapplication', 'optimizer.view_optimizationrun')
+    run = get_object_or_404(OptimizationRun.objects.select_related('term'), pk=run_id)
+    with SolverLock() as acquired:
+        if not acquired:
+            messages.error(request, 'يوجد حساب آخر قيد التشغيل. حاول بعد قليل.')
+        else:
+            try:
+                application = apply_run(run, request.user)
+            except ApplyError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    f'طُبّقت النتيجة: سُجّل {len(application.enrollment_request_ids)} طلبًا في شعبهم. يمكنك التراجع من الصفحة نفسها.',
+                )
+    return redirect(f"{reverse('optimizer:home')}?run={run.pk}")
+
+
+@require_POST
+def undo_result(request, application_id):
+    require_staff_perm(request.user, 'optimizer.change_resultapplication', 'optimizer.view_optimizationrun')
+    application = get_object_or_404(ResultApplication.objects.select_related('term'), pk=application_id)
+    with SolverLock() as acquired:
+        if not acquired:
+            messages.error(request, 'يوجد حساب آخر قيد التشغيل. حاول بعد قليل.')
+        else:
+            try:
+                notes = undo_application(application, request.user)
+            except ApplyError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, 'تم التراجع: أُلغيت التسجيلات التي أضافها التطبيق وعادت الشعب كما كانت.')
+                for note in notes:
+                    messages.warning(request, note)
+    return redirect(f"{reverse('optimizer:home')}?run={application.run_id}")
+
+
+@require_http_methods(['GET'])
+def run_report(request, run_id):
+    require_staff_perm(request.user, 'optimizer.view_optimizationrun')
+    run = get_object_or_404(
+        OptimizationRun.objects.select_related('term', 'scenario_section__course'),
+        pk=run_id, status=OptimizationRun.Status.COMPLETED,
+    )
+    proposals, unassigned = (
+        (run.proposal_snapshot, run.unassigned_snapshot) if run.data_fingerprint else _legacy_rows(run)
+    )
+    requests_by_course = dict(CourseRequest.objects.filter(term=run.term).values('course__code').annotate(
+        total=Count('id'),
+    ).values_list('course__code', 'total'))
+    seats_by_course = dict(Section.objects.filter(term=run.term).values('course__code').annotate(
+        total=Sum('capacity'),
+    ).values_list('course__code', 'total'))
+    titles = dict(Course.objects.filter(code__in=requests_by_course).values_list('code', 'title'))
+    missing = Counter(row['course_code'] for row in unassigned)
+    courses = []
+    for code, total in sorted(requests_by_course.items(), key=lambda item: (-missing[item[0]], item[0])):
+        courses.append({
+            'code': code, 'title': titles.get(code, ''), 'requests': total,
+            'seats': seats_by_course.get(code, 0), 'unassigned': missing[code],
+            'assigned': total - missing[code],
+        })
+    graduating = sorted(
+        (row for row in unassigned if row.get('graduating')),
+        key=lambda row: (row['student_number'], row['course_code']),
+    )
+    by_reason = {}
+    for row in sorted(unassigned, key=lambda row: (row['course_code'], row['student_number'])):
+        by_reason.setdefault(row.get('reason') or 'غير محدد', []).append(row)
+    return render(request, 'optimizer/report.html', {
+        'run': run, 'courses': courses, 'graduating_unassigned': graduating,
+        'by_reason': sorted(by_reason.items(), key=lambda item: -len(item[1])),
+        'proposal_count': len(proposals), 'unassigned_count': len(unassigned),
+        'application': active_application(run.term),
+        'generated_at': timezone.now(),
     })
 
 
@@ -289,10 +390,9 @@ def _safe_csv(value):
     return f"'{value}" if value and value[0] in '=+-@\t\r\n' else value
 
 
-@staff_member_required
+@require_http_methods(['GET'])
 def export_csv(request, run_id):
-    if not request.user.has_perm('optimizer.view_optimizationrun'):
-        raise PermissionDenied
+    require_staff_perm(request.user, 'optimizer.view_optimizationrun')
     run = get_object_or_404(OptimizationRun, pk=run_id, status=OptimizationRun.Status.COMPLETED)
     proposals, unassigned = (
         (run.proposal_snapshot, run.unassigned_snapshot)

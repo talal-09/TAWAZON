@@ -1,0 +1,44 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ student.full_name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="المسار"><a href="{% url 'academics:students' %}">الطلاب</a><span aria-hidden="true">‹</span><span aria-current="page">{{ student.full_name }}</span></nav>
+<header class="page-head">
+  <div>
+    <h1>{{ student.full_name }}</h1>
+    <p class="lede"><span class="num" dir="ltr">{{ student.student_number }}</span>{% if student.expected_to_graduate %} · <span class="tag tag-info">متوقع تخرجه</span>{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    {% if perms_student.change %}<a class="btn" href="{% url 'academics:student_edit' student.pk %}">تعديل البيانات</a>{% endif %}
+    {% if perms_student.delete %}<a class="btn btn-quiet danger" href="{% url 'academics:student_delete' student.pk %}">حذف</a>{% endif %}
+  </div>
+</header>
+<dl class="metrics metrics-3">
+  <div><dt>أقصى ساعات للفصل</dt><dd class="num">{{ student.max_credit_hours }}</dd></div>
+  <div><dt>ساعات مسجّلة</dt><dd class="num">{{ enrolled_hours }}</dd><p>في {{ term.name|default:"الفصل الحالي" }}</p></div>
+  <div><dt>مقررات مكتملة</dt><dd class="num">{{ student.completed_courses.all|length }}</dd><p>{% for course in student.completed_courses.all %}<span class="code">{{ course.code }}</span> {% empty %}لا شيء{% endfor %}</p></div>
+</dl>
+<section class="panel" aria-labelledby="requests-title">
+  <div class="panel-head">
+    <h2 id="requests-title">طلبات التسجيل</h2>
+    {% if can_add_request and term %}<a class="btn btn-sm" href="{% url 'academics:request_create' %}?student={{ student.student_number|urlencode }}">إضافة طلب</a>{% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">المقرر</th><th scope="col" class="n">الساعات</th><th scope="col">الأولوية</th><th scope="col">الحالة</th>{% if can_delete_request %}<th scope="col"><span class="sr-only">إجراءات</span></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for item in requests %}
+        <tr>
+          <th scope="row">{{ item.course.title }} <span class="code">{{ item.course.code }}</span></th>
+          <td class="n num">{{ item.course.credit_hours }}</td>
+          <td>{% if item.required_for_graduation %}<span class="tag tag-info">مطلوب للتخرج</span>{% else %}عادية{% endif %}</td>
+          <td>{% if item.enrollment %}<span class="tag tag-ok">مسجّل · شعبة {{ item.enrollment.section.code }}</span>{% else %}<span class="tag tag-warn">بانتظار مقعد</span>{% endif %}</td>
+          {% if can_delete_request %}<td class="row-actions">{% if not item.enrollment %}<a class="danger" href="{% url 'academics:request_delete' item.pk %}">حذف<span class="sr-only"> طلب {{ item.course.code }}</span></a>{% endif %}</td>{% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-cell">لا طلبات لهذا الطالب في هذا الفصل.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

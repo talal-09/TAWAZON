@@ -1,0 +1,18 @@
+{% extends 'core/base.html' %}
+{% block title %}حذف {{ title }}{% endblock %}
+{% block content %}
+<section class="sheet" aria-labelledby="delete-title">
+  <h1 id="delete-title">حذف {{ title }}</h1>
+  <p class="lede"><strong>{{ detail }}</strong></p>
+  {% if blocked %}
+  <div class="notice notice-warning" role="alert"><p>{{ blocked }}</p></div>
+  <div class="form-actions"><a class="btn" href="{{ back_url }}">رجوع</a></div>
+  {% else %}
+  <p>لا يمكن التراجع عن الحذف.</p>
+  <form method="post" class="form-actions">{% csrf_token %}
+    <button class="btn btn-danger" type="submit">احذف نهائيًا</button>
+    <a class="btn btn-quiet" href="{{ back_url }}">إلغاء</a>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

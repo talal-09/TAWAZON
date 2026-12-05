@@ -1,0 +1,44 @@
+{% extends 'core/base.html' %}
+{% block title %}استيراد البيانات{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>استيراد البيانات</h1><p class="lede">ارفع ملف CSV من نظام الجامعة. يُفحص الملف كاملًا أولًا؛ إن وُجد خطأ واحد لا يُحفظ شيء.</p></div>
+</header>
+<div class="split">
+  <section class="sheet" aria-labelledby="upload-title">
+    <h2 id="upload-title">رفع ملف</h2>
+    <form method="post" enctype="multipart/form-data" class="form" data-pending="جارٍ الفحص والاستيراد…" novalidate>{% csrf_token %}
+      {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      {% for field in form %}{% include 'includes/field.html' %}{% endfor %}
+      <p class="help">الشعب والطلبات تُستورد إلى الفصل: <strong>{{ term.name|default:"لا يوجد فصل" }}</strong>. الصف الموجود مسبقًا يُحدَّث ولا يتكرر.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">افحص واستورد</button></div>
+    </form>
+    {% if result and not result.ok %}
+    <div class="import-errors" role="alert">
+      <h3>لم يُحفظ شيء: {{ result.errors|length }} خطأ</h3>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th scope="col" class="n">السطر</th><th scope="col">المشكلة</th></tr></thead>
+          <tbody>{% for line, message in result.errors|slice:":200" %}<tr><td class="n num">{{ line }}</td><td>{{ message }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% if result.errors|length > 200 %}<p class="help">تظهر أول 200 مشكلة فقط.</p>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  <aside class="panel" aria-labelledby="order-title">
+    <h2 id="order-title">الترتيب والأعمدة</h2>
+    <p class="help">استورد بهذا الترتيب، فكل ملف يعتمد على ما قبله. حمّل القالب، واملأه في Excel، ثم احفظه بصيغة «CSV UTF-8».</p>
+    <ol class="steps-list">
+      {% for item in kinds %}
+      <li>
+        <strong>{{ item.label }}</strong>
+        <p class="cols">{% for column in item.columns %}<span class="code{% if column.required %} is-required{% endif %}">{{ column.name }}</span> {% endfor %}</p>
+        <a href="{% url 'academics:import_template' item.kind %}">تحميل قالب {{ item.label }}</a>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="help">المواعيد: <span class="sample">الأحد 08:00-09:15؛ الثلاثاء 08:00-09:15</span> · القوائم يفصلها <span class="code">;</span> · نعم/لا للحقول المنطقية. الأعمدة الداكنة إلزامية.</p>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% if field.field.widget.input_type == 'checkbox' and not field.field.widget.allow_multiple_selected %}
+<div class="field field-check{% if field.errors %} has-error{% endif %}">
+  {{ field }}<label for="{{ field.id_for_label }}">{{ field.label }}</label>
+{% else %}
+<div class="field{% if field.errors %} has-error{% endif %}">
+  {% if field.field.widget.allow_multiple_selected %}<p class="field-label" id="{{ field.auto_id }}_label">{{ field.label }}</p>{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{% endif %}{{ field }}
+{% endif %}
+  {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+  {% for error in field.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+</div>

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import OptimizationRun, ProposedEnrollment
+from .models import OptimizationRun, ProposedEnrollment, ResultApplication
 
 
 @admin.register(OptimizationRun)
@@ -39,4 +39,18 @@ class ProposedEnrollmentAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ResultApplication)
+class ResultApplicationAdmin(admin.ModelAdmin):
+    list_display = ('id', 'run', 'term', 'applied_by', 'applied_at', 'reverted_at')
+    list_filter = ('term',)
+    list_select_related = ('run', 'term', 'applied_by')
+    readonly_fields = (
+        'run', 'term', 'applied_by', 'applied_at', 'reverted_by', 'reverted_at',
+        'enrollment_request_ids', 'changes',
+    )
+
+    def has_add_permission(self, request):
         return False

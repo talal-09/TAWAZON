@@ -1,193 +1,202 @@
 {% extends 'core/base.html' %}
-{% block title %}السيناريوهات{% endblock %}
+{% block title %}السيناريوهات والنتائج{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
-    <span class="eyebrow">السيناريوهات</span>
-    <h1>قارن القرار قبل تنفيذه</h1>
-    <p>كل نتيجة مقترح محسوب ومحفوظ؛ لا يتغيّر أي تسجيل أو شعبة فعليًا.</p>
+    <h1>{% if can_view_details %}السيناريوهات والنتائج{% else %}نتيجة التوزيع{% endif %}</h1>
+    <p class="lede">{% if can_run %}احسب التوزيع، جرّب قرارًا، قارنه بخط الأساس، ثم طبّق النتيجة المعتمدة.{% else %}أثر القرار على طلبات التسجيل، بالأعداد فقط.{% endif %}</p>
   </div>
-  {% if can_view_details and run %}<a class="button button-secondary" href="{% url 'optimizer:export_csv' run.pk %}">تصدير CSV</a>{% endif %}
+  {% if can_view_details and run %}
+  <div class="head-actions">
+    <a class="btn" href="{% url 'optimizer:report' run.pk %}">تقرير للطباعة</a>
+    <a class="btn btn-quiet" href="{% url 'optimizer:export_csv' run.pk %}">تصدير CSV</a>
+  </div>
+  {% endif %}
 </header>
 
-<div class="board">
-  <div>
+<div class="split">
+  <div class="stack">
     {% if run %}
-    {% if data_changed %}<p class="notice notice-warn" role="status">تغيّرت بيانات هذا الفصل بعد حفظ النتيجة. شغّل الحساب من جديد لنتيجة تطابق البيانات الحالية.</p>{% endif %}
+    {% if data_changed and not application %}<p class="notice notice-warning" role="status">تغيّرت بيانات الفصل بعد حساب هذه النتيجة. احسبها من جديد لتطابق البيانات الحالية.</p>{% endif %}
 
-    <article class="card" aria-labelledby="result-title">
-      <div class="showcase-head">
+    <section class="panel result" aria-labelledby="result-title">
+      <div class="panel-head">
         <div>
-          <h2 id="result-title">{{ term_label }}</h2>
-          <p class="result-meta">{{ scenario_label }} · <span class="num">{{ run.created_at|date:"Y-m-d H:i" }}</span> · تشغيل <span class="num">#{{ run.pk }}</span></p>
+          <h2 id="result-title">{{ scenario_label }}{% if run.scenario_type == 'seats' and run.scenario_section %}: <span class="num">+{{ run.extra_seats }}</span> مقاعد في {{ run.scenario_section.course.title }} · شعبة {{ run.scenario_section.code }}{% elif run.scenario_type == 'new_section' %}: شعبة جديدة لـ {{ run.scenario_settings.course }}{% elif run.scenario_type == 'move_time' %}: نقل محاضرة {{ run.scenario_settings.section }}{% endif %}</h2>
+          <p class="meta">{{ term_label }} · {{ run.created_at|date:"j F Y، H:i" }} · نتيجة رقم <span class="num">{{ run.pk }}</span></p>
         </div>
-        {% if run.scenario_type == 'seats' and run.scenario_section %}<span class="badge"><span class="num">+{{ run.extra_seats }}</span> مقاعد · {{ run.scenario_section.course.title }}، شعبة {{ run.scenario_section.code }}</span>{% endif %}
+        {% if application %}<span class="tag tag-ok">مطبّقة</span>{% else %}<span class="tag">مقترحة</span>{% endif %}
       </div>
 
-      <span class="big-number"><span class="num">+{{ impact_count }}</span></span>
-      <p class="big-label">طلبات إضافية حصلت على مقعد</p>
+      <p class="verdict">
+        {% if impact_count > 0 %}<strong class="num">+{{ impact_count }}</strong> {% if run.scenario_type == 'baseline' %}طلبًا تحصل على مقعد فوق المسجّل حاليًا{% else %}طلبًا إضافيًا تحصل على مقعد مقارنة بخط الأساس{% endif %}.
+        {% else %}لا يضيف هذا القرار طلبات جديدة على خط الأساس.{% endif %}
+      </p>
 
-      <div class="compare" role="group" aria-label="مقارنة الطلبات المغطاة">
-        <div class="meter-row">
-          <span>{% if run.scenario_type == 'baseline' %}المسجل فعليًا{% else %}المقترح في خط الأساس{% endif %}</span>
-          <div class="meter meter-muted" role="img" aria-label="قبل: {{ before_rate }} بالمئة"><i style="--value: {{ before_rate }}%"></i></div>
-          <strong class="num">{% if run.scenario_type == 'baseline' %}{{ run.before_assigned }}{% else %}{{ run.baseline_after_assigned }}{% endif %} / {{ run.total_requests }}</strong>
+      <div class="compare-bars" role="group" aria-label="الطلبات التي تحصل على مقعد">
+        <div class="bar-row">
+          <span class="bar-label">{% if run.scenario_type == 'baseline' %}المسجّل حاليًا{% else %}خط الأساس{% endif %}</span>
+          <span class="bar bar-before" role="img" aria-label="{{ before_rate }} بالمئة"><i style="--w: {{ before_rate }}%"></i></span>
+          <span class="bar-value num">{% if run.scenario_type == 'baseline' %}{{ run.before_assigned }}{% else %}{{ run.baseline_after_assigned }}{% endif %} / {{ run.total_requests }}</span>
         </div>
-        <div class="meter-row">
-          <span>{% if run.scenario_type == 'baseline' %}المقترح بعد التوزيع{% else %}المقترح بعد السيناريو{% endif %}</span>
-          <div class="meter" role="img" aria-label="بعد: {{ after_rate }} بالمئة"><i style="--value: {{ after_rate }}%"></i></div>
-          <strong class="num">{{ run.after_assigned }} / {{ run.total_requests }}</strong>
+        <div class="bar-row">
+          <span class="bar-label">{% if run.scenario_type == 'baseline' %}بعد التوزيع{% else %}بعد القرار{% endif %}</span>
+          <span class="bar bar-after" role="img" aria-label="{{ after_rate }} بالمئة"><i style="--w: {{ after_rate }}%"></i></span>
+          <span class="bar-value num">{{ run.after_assigned }} / {{ run.total_requests }}</span>
         </div>
       </div>
-    </article>
 
-    <section class="grid grid-3 section" aria-label="أثر القرار">
-      <div class="card stat">
-        <span class="label">طلبات لم تجد مقعدًا</span>
-        <span class="value num">{{ unassigned_count }}</span>
-        <span class="hint">تخص {{ unassigned_student_count }} طالبًا، منهم {{ unassigned_graduating_student_count }} متوقع تخرجهم</span>
+      <div class="table-wrap">
+        <table class="data compare-table">
+          <caption class="sr-only">قبل القرار وبعده</caption>
+          <thead><tr><th scope="col">المؤشر</th><th scope="col" class="n">قبل</th><th scope="col" class="n">بعد</th><th scope="col" class="n">من أصل</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">طلبات المتوقع تخرجهم بمقعد</th><td class="n num">{{ run.baseline_graduating_assigned }}</td><td class="n num"><strong>{{ run.after_graduating_assigned }}</strong></td><td class="n num">{{ graduating_requests_count }}</td></tr>
+            <tr><th scope="row">طلاب لديهم مقرر واحد على الأقل</th><td class="n num">{{ run.baseline_covered_students }}</td><td class="n num"><strong>{{ run.after_covered_students }}</strong></td><td class="n muted">—</td></tr>
+            <tr><th scope="row">طلبات بقيت بلا مقعد</th><td class="n muted">—</td><td class="n num"><strong>{{ unassigned_count }}</strong></td><td class="n num">{{ run.total_requests }}</td></tr>
+          </tbody>
+        </table>
       </div>
-      <div class="card stat stat-accent">
-        <span class="label">طلبات المتوقع تخرجهم</span>
-        <span class="value flow"><span class="num">{{ run.baseline_graduating_assigned }}</span><span class="arrow" aria-hidden="true">←</span><span class="num">{{ run.after_graduating_assigned }}</span></span>
-        <span class="hint">من أصل {{ graduating_requests_count }} طلبًا · قبل ← بعد</span>
+      <p class="help">الطلبات بلا مقعد تخص {{ unassigned_student_count }} طالبًا، منهم {{ unassigned_graduating_student_count }} متوقع تخرجهم.</p>
+
+      {% if can_view_details %}
+      <div class="apply-box{% if application %} is-applied{% endif %}">
+        {% if application %}
+          <p><strong>طُبّقت هذه النتيجة</strong> في {{ application.applied_at|date:"j F Y، H:i" }}{% if application.applied_by %} بواسطة {{ application.applied_by.get_username }}{% endif %}: سُجّل {{ application.enrollment_request_ids|length }} طلبًا فعليًا.</p>
+          {% if can_undo %}
+          <form method="post" action="{% url 'optimizer:undo' application.pk %}" data-pending="جارٍ التراجع…" data-confirm="سيُلغى تسجيل {{ application.enrollment_request_ids|length }} طلبًا وتعود الشعب كما كانت. متابعة؟">{% csrf_token %}
+            <button class="btn btn-danger" type="submit">تراجع عن التطبيق</button>
+          </form>
+          {% endif %}
+        {% elif other_application %}
+          <p>النتيجة رقم <a href="?run={{ other_application.run_id }}">{{ other_application.run_id }}</a> هي المطبّقة على هذا الفصل حاليًا.</p>
+        {% elif apply_blocker %}
+          <p>{{ apply_blocker }}</p>
+        {% elif can_apply %}
+          <p><strong>اعتماد النتيجة:</strong> تُسجَّل الطلبات المقترحة في شعبها فعليًا{% if run.scenario_type == 'seats' %} وتُرفع سعة الشعبة{% elif run.scenario_type == 'new_section' %} وتُنشأ الشعبة الجديدة{% elif run.scenario_type == 'move_time' %} ويُنقل موعد المحاضرة{% endif %}. يمكن التراجع لاحقًا.</p>
+          <form method="post" action="{% url 'optimizer:apply' run.pk %}" data-pending="جارٍ التطبيق…" data-confirm="سيُسجَّل الطلاب فعليًا وفق هذه النتيجة. متابعة؟">{% csrf_token %}
+            <button class="btn btn-primary" type="submit">طبّق النتيجة</button>
+          </form>
+        {% endif %}
       </div>
-      <div class="card stat">
-        <span class="label">طلاب لديهم مقرر على الأقل</span>
-        <span class="value flow"><span class="num">{{ run.baseline_covered_students }}</span><span class="arrow" aria-hidden="true">←</span><span class="num">{{ run.after_covered_students }}</span></span>
-        <span class="hint">قبل ← بعد</span>
-      </div>
+      {% endif %}
     </section>
 
     {% if reason_breakdown %}
-    <section class="section" aria-labelledby="reasons-title">
-      <div class="section-head"><h2 id="reasons-title">لماذا بقيت طلبات بلا مقعد؟</h2><p>تفسير محتمل لكل طلب، مجمّعًا.</p></div>
-      <div class="card reason-list">
+    <section class="panel" aria-labelledby="reasons-title">
+      <div class="panel-head"><h2 id="reasons-title">لماذا بقيت طلبات بلا مقعد؟</h2></div>
+      <ul class="reason-list">
         {% for item in reason_breakdown %}
-        <div class="meter-row"><span>{{ item.reason }}</span><div class="meter meter-warn"><i style="--value: {{ item.share }}%"></i></div><strong class="num">{{ item.count }}</strong></div>
+        <li><span class="reason">{{ item.reason }}</span><span class="bar bar-alert" aria-hidden="true"><i style="--w: {{ item.share }}%"></i></span><span class="num">{{ item.count }}</span></li>
         {% endfor %}
-      </div>
+      </ul>
     </section>
     {% endif %}
 
     {% if run.recommendations %}
-    <section class="section" aria-labelledby="recommend-title">
-      <div class="section-head"><h2 id="recommend-title">أين يصنع مقعد إضافي أكبر فرق؟</h2><p>أثر مقعد واحد لكل شعبة ممتلئة، مقارنة بخط الأساس.</p></div>
-      <div class="grid grid-3">
-        {% for item in run.recommendations %}
-        <article class="card stat">
-          <span class="label">{{ item.course }} · شعبة {{ item.code }}</span>
-          <span class="value num">+{{ item.gain }}</span>
-          <span class="hint">{{ item.graduating_gain }} للمتوقع تخرجهم · {{ item.required_gain }} مطلوب للتخرج</span>
-        </article>
-        {% endfor %}
+    <section class="panel" aria-labelledby="recommend-title">
+      <div class="panel-head"><h2 id="recommend-title">أين يصنع مقعد إضافي أكبر فرق؟</h2><p class="help">أثر مقعد واحد في كل شعبة ممتلئة، مقارنة بخط الأساس.</p></div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th scope="col">الشعبة</th><th scope="col" class="n">طلبات إضافية</th><th scope="col" class="n">للمتوقع تخرجهم</th><th scope="col" class="n">مطلوبة للتخرج</th></tr></thead>
+          <tbody>{% for item in run.recommendations %}<tr><th scope="row">{{ item.course }} · <span class="code">{{ item.code }}</span></th><td class="n"><strong class="num">+{{ item.gain }}</strong></td><td class="n num">{{ item.graduating_gain }}</td><td class="n num">{{ item.required_gain }}</td></tr>{% endfor %}</tbody>
+        </table>
       </div>
     </section>
     {% endif %}
 
     {% if can_view_details %}
-    <section class="section" aria-labelledby="details-title">
-      <div class="section-head"><h2 id="details-title">التفاصيل</h2><p>للإدارة فقط.</p></div>
-      <details class="disclosure">
-        <summary>طلبات بلا مقعد <span class="badge num">{{ unassigned|length }}</span></summary>
-        <div class="disclosure-body">
-          <input class="filter" type="search" placeholder="ابحث باسم أو رقم أو مقرر" aria-label="تصفية الطلبات بلا مقعد" data-filter="unassigned-table">
-          <div class="table-wrap"><table id="unassigned-table">
-            <thead><tr><th scope="col">الطالب</th><th scope="col">الرقم</th><th scope="col">المقرر</th><th scope="col">الأولوية</th><th scope="col">تفسير محتمل</th></tr></thead>
-            <tbody>{% for item in unassigned %}<tr><td>{{ item.student_name }}</td><td class="num">{{ item.student_number }}</td><td>{{ item.course_title }}</td><td>{% if item.graduating %}<span class="badge badge-ok">متوقع تخرجه</span>{% elif item.required %}مطلوب للتخرج{% else %}عادية{% endif %}</td><td>{{ item.reason }}</td></tr>{% empty %}<tr><td colspan="5" class="muted">كل الطلبات حصلت على مقعد.</td></tr>{% endfor %}</tbody>
-          </table></div>
-        </div>
-      </details>
-      <details class="disclosure">
-        <summary>التسجيلات المقترحة <span class="badge num">{{ proposals|length }}</span></summary>
-        <div class="disclosure-body">
-          <input class="filter" type="search" placeholder="ابحث باسم أو رقم أو مقرر" aria-label="تصفية التسجيلات المقترحة" data-filter="proposals-table">
-          <div class="table-wrap"><table id="proposals-table">
-            <thead><tr><th scope="col">الطالب</th><th scope="col">الرقم</th><th scope="col">المقرر</th><th scope="col">الشعبة</th></tr></thead>
-            <tbody>{% for item in proposals %}<tr><td>{{ item.student_name }}{% if item.graduating %} <span class="badge badge-ok">متوقع تخرجه</span>{% endif %}</td><td class="num">{{ item.student_number }}</td><td>{{ item.course_title }}</td><td>{{ item.section_code }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">لا توجد تسجيلات مقترحة.</td></tr>{% endfor %}</tbody>
-          </table></div>
-        </div>
-      </details>
-    </section>
+    <details class="disclosure">
+      <summary>الطلبات بلا مقعد <span class="count num">{{ unassigned|length }}</span></summary>
+      <div class="table-tools"><label for="filter-unassigned">تصفية</label><input id="filter-unassigned" type="search" placeholder="اسم أو رقم أو مقرر" data-filter="unassigned-table" autocomplete="off"></div>
+      <div class="table-wrap"><table class="data" id="unassigned-table">
+        <thead><tr><th scope="col">الطالب</th><th scope="col">الرقم الجامعي</th><th scope="col">المقرر</th><th scope="col">الأولوية</th><th scope="col">تفسير محتمل</th></tr></thead>
+        <tbody>{% for item in unassigned %}<tr><th scope="row">{{ item.student_name }}</th><td><span class="num" dir="ltr">{{ item.student_number }}</span></td><td>{{ item.course_title }} <span class="code">{{ item.course_code }}</span></td><td>{% if item.graduating %}<span class="tag tag-info">متوقع تخرجه</span>{% elif item.required %}مطلوب للتخرج{% else %}عادية{% endif %}</td><td>{{ item.reason }}</td></tr>{% empty %}<tr><td colspan="5" class="empty-cell">كل الطلبات حصلت على مقعد.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+    <details class="disclosure">
+      <summary>التسجيلات المقترحة <span class="count num">{{ proposals|length }}</span></summary>
+      <div class="table-tools"><label for="filter-proposals">تصفية</label><input id="filter-proposals" type="search" placeholder="اسم أو رقم أو مقرر" data-filter="proposals-table" autocomplete="off"></div>
+      <div class="table-wrap"><table class="data" id="proposals-table">
+        <thead><tr><th scope="col">الطالب</th><th scope="col">الرقم الجامعي</th><th scope="col">المقرر</th><th scope="col">الشعبة</th></tr></thead>
+        <tbody>{% for item in proposals %}<tr><th scope="row">{{ item.student_name }}{% if item.graduating %} <span class="tag tag-info">متوقع تخرجه</span>{% endif %}</th><td><span class="num" dir="ltr">{{ item.student_number }}</span></td><td>{{ item.course_title }} <span class="code">{{ item.course_code }}</span></td><td><span class="code">{{ item.section_code }}</span></td></tr>{% empty %}<tr><td colspan="4" class="empty-cell">لا توجد تسجيلات مقترحة.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
     {% endif %}
     {% else %}
-    <article class="card">
-      <span class="eyebrow">لا توجد نتيجة بعد</span>
-      <p class="muted">تظهر المقارنة هنا بعد أن تحسب الإدارة أول توزيع.</p>
-    </article>
+    <section class="empty">
+      <h2>لا توجد نتيجة بعد</h2>
+      <p>{% if can_run %}ابدأ بحساب التوزيع الأساسي من اللوحة المجاورة.{% else %}تظهر النتيجة هنا بعد أن يحسب موظفو التسجيل أول توزيع.{% endif %}</p>
+    </section>
     {% endif %}
 
-    <section class="section" aria-labelledby="method-title">
-      <div class="section-head"><h2 id="method-title">كيف يقرر المحرك</h2></div>
-      <div class="grid grid-3">
-        <article class="card-quiet"><h3 class="small">الأولوية بالترتيب</h3><ol class="muted small">
-          <li>المقررات المطلوبة للتخرج</li><li>الطلاب المتوقع تخرجهم</li><li>مقرر واحد على الأقل لكل طالب</li><li>أكبر عدد من الطلبات</li></ol></article>
-        <article class="card-quiet"><h3 class="small">قيود لا تُكسر</h3><ul class="muted small">
-          <li>سعة كل شعبة</li><li>لا تعارض في المواعيد</li><li>حد الساعات لكل طالب</li><li>المتطلبات السابقة</li></ul></article>
-        <article class="card-quiet"><h3 class="small">خارج النموذج حاليًا</h3><ul class="muted small">
-          <li>توفر القاعات والمدرّسين</li><li>تفضيلات الطلاب للأوقات</li><li>اعتماد الإدارة للتنفيذ</li></ul></article>
+    <details class="disclosure">
+      <summary>كيف يقرر المحرك</summary>
+      <div class="method">
+        <div><h3>الأولوية بالترتيب</h3><ol><li>المقررات المطلوبة للتخرج</li><li>الطلاب المتوقع تخرجهم</li><li>مقرر واحد على الأقل لكل طالب</li><li>أكبر عدد من الطلبات</li></ol></div>
+        <div><h3>قيود لا تُكسر</h3><ul><li>سعة كل شعبة</li><li>لا تعارض في المواعيد</li><li>حد الساعات لكل طالب</li><li>المتطلبات السابقة</li></ul></div>
+        <div><h3>خارج النموذج</h3><ul><li>توفر القاعات والمدرّسين</li><li>تفضيلات الطلاب للأوقات</li></ul></div>
       </div>
-    </section>
+    </details>
   </div>
 
-  <aside class="board-side" aria-label="أدوات السيناريو">
+  <aside class="stack side" aria-label="أدوات السيناريو">
     {% if can_run %}
-    <section class="card" aria-labelledby="builder-title">
-      <h2 id="builder-title" class="small">سيناريو جديد</h2>
-      <div class="segmented footnote" role="tablist" aria-label="نوع السيناريو" data-segmented>
-        <button type="button" role="tab" id="tab-baseline" aria-controls="panel-baseline" aria-selected="true"{% if form.is_bound %} data-initial="true"{% endif %}>توزيع أساسي</button>
-        <button type="button" role="tab" id="tab-seats" aria-controls="panel-seats" aria-selected="false"{% if scenario_form.is_bound %} data-initial="true"{% endif %}>زيادة مقاعد</button>
-        <button type="button" role="tab" id="tab-new" aria-controls="panel-new" aria-selected="false"{% if new_section_form.is_bound %} data-initial="true"{% endif %}>شعبة جديدة</button>
-        <button type="button" role="tab" id="tab-move" aria-controls="panel-move" aria-selected="false"{% if move_time_form.is_bound %} data-initial="true"{% endif %}>تغيير موعد</button>
+    <section class="panel builder" aria-labelledby="builder-title">
+      <h2 id="builder-title">قرار جديد</h2>
+      <div class="segmented" role="tablist" aria-label="نوع القرار" data-segmented>
+        <button type="button" role="tab" id="tab-baseline" aria-controls="panel-baseline" aria-selected="true"{% if form.is_bound %} data-initial="true"{% endif %}>أساسي</button>
+        <button type="button" role="tab" id="tab-seats" aria-controls="panel-seats" aria-selected="false"{% if scenario_form.is_bound %} data-initial="true"{% endif %}>مقاعد</button>
+        <button type="button" role="tab" id="tab-new" aria-controls="panel-new" aria-selected="false"{% if new_section_form.is_bound %} data-initial="true"{% endif %}>شعبة</button>
+        <button type="button" role="tab" id="tab-move" aria-controls="panel-move" aria-selected="false"{% if move_time_form.is_bound %} data-initial="true"{% endif %}>موعد</button>
       </div>
-
-      <div class="scenario-panel footnote" role="tabpanel" id="panel-baseline" aria-labelledby="tab-baseline">
-        <h3>توزيع أساسي</h3><p>يوزّع الطلبات على الشعب الحالية كما هي.</p>
-        <form method="post" class="form" data-pending="جارٍ الحساب…">{% csrf_token %}<input type="hidden" name="action" value="baseline">
-          {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-          {% for field in form %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
-          <button class="button" type="submit">احسب التوزيع</button>
+      <div class="scenario-panel" role="tabpanel" id="panel-baseline" aria-labelledby="tab-baseline">
+        <h3>توزيع أساسي</h3><p class="help">يوزّع الطلبات على الشعب الحالية كما هي. هو خط الأساس لكل مقارنة.</p>
+        <form method="post" class="form" data-pending="جارٍ الحساب…" novalidate>{% csrf_token %}<input type="hidden" name="action" value="baseline">
+          {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+          {% for field in form %}{% include 'includes/field.html' %}{% endfor %}
+          <button class="btn btn-primary" type="submit">احسب التوزيع</button>
         </form>
       </div>
-      <div class="scenario-panel footnote" role="tabpanel" id="panel-seats" aria-labelledby="tab-seats">
-        <h3>زيادة مقاعد</h3><p>أضف مقاعد افتراضية لشعبة واحدة وقارن الأثر.</p>
-        <form method="post" class="form" data-pending="جارٍ الحساب…">{% csrf_token %}<input type="hidden" name="action" value="scenario">
-          {% if scenario_form.non_field_errors %}<div class="form-error" role="alert">{{ scenario_form.non_field_errors }}</div>{% endif %}
-          {% for field in scenario_form %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
-          <button class="button" type="submit">قارن السيناريو</button>
+      <div class="scenario-panel" role="tabpanel" id="panel-seats" aria-labelledby="tab-seats">
+        <h3>زيادة مقاعد شعبة</h3><p class="help">أضف مقاعد لشعبة واحدة وقارن الأثر.</p>
+        <form method="post" class="form" data-pending="جارٍ الحساب…" novalidate>{% csrf_token %}<input type="hidden" name="action" value="scenario">
+          {% if scenario_form.non_field_errors %}<div class="notice notice-error" role="alert">{% for e in scenario_form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+          {% for field in scenario_form %}{% include 'includes/field.html' %}{% endfor %}
+          <button class="btn btn-primary" type="submit">قارن القرار</button>
         </form>
       </div>
-      <div class="scenario-panel footnote" role="tabpanel" id="panel-new" aria-labelledby="tab-new">
-        <h3>فتح شعبة جديدة</h3><p>اختبر شعبة بسعة وموعد تحددهما. التنفيذ يحتاج قاعة ومدرّسًا.</p>
-        <form method="post" class="form" data-pending="جارٍ الحساب…">{% csrf_token %}<input type="hidden" name="action" value="new_section">
-          {% if new_section_form.non_field_errors %}<div class="form-error" role="alert">{{ new_section_form.non_field_errors }}</div>{% endif %}
-          {% for field in new_section_form %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
-          <button class="button" type="submit">اختبر الشعبة</button>
+      <div class="scenario-panel" role="tabpanel" id="panel-new" aria-labelledby="tab-new">
+        <h3>فتح شعبة جديدة</h3><p class="help">بسعة وموعد تحددهما. التنفيذ يحتاج قاعة ومدرّسًا.</p>
+        <form method="post" class="form" data-pending="جارٍ الحساب…" novalidate>{% csrf_token %}<input type="hidden" name="action" value="new_section">
+          {% if new_section_form.non_field_errors %}<div class="notice notice-error" role="alert">{% for e in new_section_form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+          {% for field in new_section_form %}{% include 'includes/field.html' %}{% endfor %}
+          <button class="btn btn-primary" type="submit">اختبر الشعبة</button>
         </form>
       </div>
-      <div class="scenario-panel footnote" role="tabpanel" id="panel-move" aria-labelledby="tab-move">
-        <h3>تغيير موعد محاضرة</h3><p>انقل محاضرة واحدة لموعد بديل. التنفيذ يحتاج إبلاغ الطلاب.</p>
-        <form method="post" class="form" data-pending="جارٍ الحساب…">{% csrf_token %}<input type="hidden" name="action" value="move_time">
-          {% if move_time_form.non_field_errors %}<div class="form-error" role="alert">{{ move_time_form.non_field_errors }}</div>{% endif %}
-          {% for field in move_time_form %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endfor %}
-          <button class="button" type="submit">اختبر الموعد</button>
+      <div class="scenario-panel" role="tabpanel" id="panel-move" aria-labelledby="tab-move">
+        <h3>نقل موعد محاضرة</h3><p class="help">إلى موعد بديل. التنفيذ يحتاج إبلاغ الطلاب.</p>
+        <form method="post" class="form" data-pending="جارٍ الحساب…" novalidate>{% csrf_token %}<input type="hidden" name="action" value="move_time">
+          {% if move_time_form.non_field_errors %}<div class="notice notice-error" role="alert">{% for e in move_time_form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+          {% for field in move_time_form %}{% include 'includes/field.html' %}{% endfor %}
+          <button class="btn btn-primary" type="submit">اختبر الموعد</button>
         </form>
       </div>
     </section>
     {% elif not can_view_details %}
-    <section class="card" aria-labelledby="public-title">
-      <h2 id="public-title" class="small">عرض عام للنتيجة</h2>
-      <p class="muted small footnote">أسماء الطلاب وتشغيل السيناريوهات متاحة لإدارة الجامعة فقط.</p>
-      {% if not user.is_authenticated %}<a class="button button-secondary button-small footnote" href="{% url 'core:login' %}?next={{ request.path|urlencode }}">دخول الإدارة</a>{% endif %}
+    <section class="panel">
+      <h2>عرض عام</h2>
+      <p class="help">الأسماء وتشغيل السيناريوهات وتطبيق النتائج لموظفي التسجيل فقط.</p>
+      {% if not user.is_authenticated %}<p class="actions"><a class="btn" href="{% url 'core:login' %}?next={{ request.path|urlencode }}">دخول الموظفين</a></p>{% endif %}
     </section>
     {% endif %}
 
     {% if recent_runs %}
-    <section class="card" aria-labelledby="runs-title">
-      <h2 id="runs-title" class="small">آخر النتائج</h2>
-      <ul class="list run-list footnote">
+    <section class="panel" aria-labelledby="runs-title">
+      <h2 id="runs-title">نتائج هذا الفصل</h2>
+      <ul class="run-list">
         {% for item in recent_runs %}
-        <li><a href="?run={{ item.pk }}"{% if run and item.pk == run.pk %} aria-current="true"{% endif %}><span>{{ item.get_scenario_type_display }} · {{ item.term.name|truncatechars:22 }}</span><span class="muted num">#{{ item.pk }}</span></a></li>
+        <li><a href="?run={{ item.pk }}"{% if run and item.pk == run.pk %} aria-current="true"{% endif %}><span>{{ item.get_scenario_type_display }}{% if item.scenario_type == 'seats' and item.extra_seats %} <span class="num">+{{ item.extra_seats }}</span>{% endif %}</span><span class="muted">{{ item.created_at|date:"j/n H:i" }}</span></a></li>
         {% endfor %}
       </ul>
     </section>

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.core.exceptions import ValidationError
 
@@ -80,3 +81,34 @@ class ProposedEnrollment(models.Model):
 
     def __str__(self):
         return f'{self.request} - {self.section.code if self.section_id else self.virtual_section_label}'
+
+
+class ResultApplication(models.Model):
+    """A saved result turned into real enrolments, kept so it can be undone."""
+
+    run = models.ForeignKey(OptimizationRun, on_delete=models.PROTECT, related_name='applications', verbose_name='النتيجة')
+    term = models.ForeignKey(AcademicTerm, on_delete=models.PROTECT, related_name='result_applications', verbose_name='الفصل الدراسي')
+    applied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='طبّقها',
+    )
+    applied_at = models.DateTimeField('وقت التطبيق', auto_now_add=True)
+    reverted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='تراجع عنها',
+    )
+    reverted_at = models.DateTimeField('وقت التراجع', null=True, blank=True)
+    enrollment_request_ids = models.JSONField('طلبات سُجّلت', default=list, blank=True)
+    changes = models.JSONField('تغييرات الشعب', default=dict, blank=True)
+
+    class Meta:
+        verbose_name = 'تطبيق نتيجة'
+        verbose_name_plural = 'تطبيقات النتائج'
+        ordering = ['-applied_at']
+
+    def __str__(self):
+        return f'تطبيق النتيجة {self.run_id} - {self.term.name}'
+
+    @property
+    def active(self):
+        return self.reverted_at is None

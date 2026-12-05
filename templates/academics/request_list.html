@@ -1,0 +1,45 @@
+{% extends 'core/base.html' %}
+{% block title %}طلبات التسجيل{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>طلبات التسجيل</h1><p class="lede">{{ term.name }} · {{ page.paginator.count }} طلبًا مطابقًا.</p></div>
+  <div class="head-actions">
+    {% if can_add %}<a class="btn btn-quiet" href="{% url 'academics:import' %}?kind=requests">استيراد</a><a class="btn btn-primary" href="{% url 'academics:request_create' %}">طلب جديد</a>{% endif %}
+  </div>
+</header>
+<form class="table-tools" method="get" role="search">
+  <div class="field"><label for="q">الطالب</label><input id="q" type="search" name="q" value="{{ query }}" placeholder="الاسم أو الرقم الجامعي" autocomplete="off"></div>
+  <div class="field"><label for="course">المقرر</label>
+    <select id="course" name="course"><option value="">كل المقررات</option>{% for course in courses %}<option value="{{ course.pk }}"{% if course_id == course.pk|stringformat:"d" %} selected{% endif %}>{{ course.code }} — {{ course.title }}</option>{% endfor %}</select>
+  </div>
+  <div class="field"><label for="state">الحالة</label>
+    <select id="state" name="state">
+      <option value=""{% if not state %} selected{% endif %}>الكل</option>
+      <option value="enrolled"{% if state == 'enrolled' %} selected{% endif %}>مسجّل</option>
+      <option value="waiting"{% if state == 'waiting' %} selected{% endif %}>بانتظار مقعد</option>
+    </select>
+  </div>
+  <button class="btn" type="submit">تصفية</button>
+  {% if query or course_id or state %}<a class="btn btn-quiet" href="{% url 'academics:requests' %}">مسح</a>{% endif %}
+</form>
+<div class="table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">المقرر</th><th scope="col">الطالب</th><th scope="col">الرقم الجامعي</th><th scope="col">الأولوية</th><th scope="col">الحالة</th>{% if can_delete %}<th scope="col"><span class="sr-only">إجراءات</span></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for item in page %}
+      <tr>
+        <td><span class="code">{{ item.course.code }}</span></td>
+        <th scope="row"><a href="{% url 'academics:student_detail' item.student_id %}">{{ item.student.full_name }}</a></th>
+        <td><span class="num" dir="ltr">{{ item.student.student_number }}</span></td>
+        <td>{% if item.student.expected_to_graduate %}<span class="tag tag-info">متوقع تخرجه</span>{% elif item.required_for_graduation %}<span class="tag tag-info">مطلوب للتخرج</span>{% else %}عادية{% endif %}</td>
+        <td>{% if item.enrollment %}<span class="tag tag-ok">شعبة {{ item.enrollment.section.code }}</span>{% else %}<span class="tag tag-warn">بانتظار مقعد</span>{% endif %}</td>
+        {% if can_delete %}<td class="row-actions">{% if not item.enrollment %}<a class="danger" href="{% url 'academics:request_delete' item.pk %}">حذف<span class="sr-only"> الطلب</span></a>{% endif %}</td>{% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="empty-cell">لا طلبات مطابقة.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'includes/pager.html' %}
+{% endblock %}

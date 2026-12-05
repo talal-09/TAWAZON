@@ -1,100 +1,94 @@
 {% extends 'core/base.html' %}
-{% block title %}بيانات الفصل{% endblock %}
+{% block title %}الطلب والمقاعد{% endblock %}
 {% block content %}
 {% if term %}
 <header class="page-head">
   <div>
-    <span class="eyebrow">بيانات الفصل · افتراضية</span>
-    <h1 id="term-title">{{ term.name }}</h1>
-    <p>الطلب مقابل المقاعد لكل مقرر. المقررات ذات العجز الأكبر أولًا، فهي حيث يلزم القرار.</p>
+    <h1 id="term-title">الطلب والمقاعد · {{ term.name }}</h1>
+    <p class="lede">كل مقرر جدارٌ من المقاعد. ما يتجاوز الجدار طلبات لا تجد مقعدًا؛ المقررات ذات العجز الأكبر أولًا.</p>
   </div>
-  <a class="button" href="{% url 'optimizer:home' %}">جرّب حلًا في السيناريوهات</a>
+  <div class="head-actions">
+    {% if user.is_staff %}<a class="btn btn-primary" href="{% url 'optimizer:home' %}">جرّب قرارًا</a>{% else %}<a class="btn btn-primary" href="{% url 'optimizer:home' %}">اعرض النتيجة</a>{% endif %}
+  </div>
 </header>
 
-<section class="grid grid-4" aria-label="ملخص الفصل">
-  <div class="card stat"><span class="label">طلاب لديهم طلبات</span><span class="value num">{{ students_count }}</span><span class="hint">منهم {{ graduating_students_count }} متوقع تخرجهم</span></div>
-  <div class="card stat"><span class="label">طلبات التسجيل</span><span class="value num">{{ requests_count }}</span><span class="hint">قد يطلب الطالب أكثر من مقرر</span></div>
-  <div class="card stat"><span class="label">الشعب</span><span class="value num">{{ sections_count }}</span></div>
-  <div class="card stat"><span class="label">المقاعد المتاحة</span><span class="value num">{{ capacity_count }}</span></div>
+<dl class="metrics" aria-label="ملخص الفصل">
+  <div><dt>طلاب لديهم طلبات</dt><dd class="num">{{ students_count }}</dd><p>منهم {{ graduating_students_count }} متوقع تخرجهم</p></div>
+  <div><dt>طلبات التسجيل</dt><dd class="num">{{ requests_count }}</dd><p>{{ enrolled_count }} منها مسجّلة فعليًا</p></div>
+  <div><dt>المقاعد</dt><dd class="num">{{ capacity_count }}</dd><p>في {{ sections_count }} شعبة</p></div>
+  <div class="metric-alert"><dt>طلبات فوق السعة</dt><dd class="num">{{ shortage_count }}</dd><p>مجموع العجز في المقررات</p></div>
+</dl>
+
+<section class="panel" aria-labelledby="demand-title">
+  <div class="panel-head">
+    <h2 id="demand-title">المقررات بحسب العجز</h2>
+    <p class="legend" aria-hidden="true"><span class="key key-seat"></span>مقعد يغطي طلبًا <span class="key key-spare"></span>مقعد فائض <span class="key key-gap"></span>طلب بلا مقعد</p>
+  </div>
+  <ol class="walls">
+    {% for item in course_demand %}
+    <li class="wall-row{% if item.gap %} is-short{% endif %}" data-course>
+      <div class="wall-name">
+        <strong>{{ item.course__title }}</strong>
+        <span class="code">{{ item.course__code }}</span>
+      </div>
+      <div class="wall" role="img" aria-label="{{ item.requests }} طلبًا مقابل {{ item.capacity }} مقعدًا{% if item.gap %}، عجز {{ item.gap }}{% endif %}">
+        <span class="wall-seat" style="--w: {{ item.seat_share }}%"></span><span class="wall-spare" style="--w: {{ item.spare_share }}%"></span><span class="wall-gap" style="--w: {{ item.gap_share }}%"></span>
+      </div>
+      <div class="wall-figures"><span class="num">{{ item.requests }}</span> طلبًا · <span class="num">{{ item.capacity }}</span> مقعدًا</div>
+      <div class="wall-state">
+        {% if not item.capacity %}<span class="tag tag-alert">بلا شعبة</span>
+        {% elif item.gap %}<span class="tag tag-alert">عجز <span class="num">{{ item.gap }}</span></span>
+        {% else %}<span class="tag tag-ok">يكفي</span>{% endif %}
+      </div>
+    </li>
+    {% empty %}
+    <li class="empty">
+      <p>لا توجد طلبات تسجيل في هذا الفصل بعد.</p>
+      {% if perms.academics.add_courserequest %}<a class="btn" href="{% url 'academics:import' %}?kind=requests">استورد الطلبات من ملف</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
 </section>
 
-<section class="section" aria-labelledby="demand-title">
-  <div class="section-head">
-    <h2 id="demand-title">الطلب والمقاعد لكل مقرر</h2>
-    <p>الشريط يوضح نسبة الطلبات التي تغطيها المقاعد.</p>
-  </div>
-  <div class="card">
-    <ul class="list">
-      {% for item in course_demand %}
-      <li class="demand-row" data-course>
-        <div>
-          <div class="title">{{ item.course__title }} <span class="code">{{ item.course__code }}</span></div>
-          <div class="figures"><span class="num">{{ item.requests }}</span> طلبًا · <span class="num">{{ item.capacity }}</span> مقعدًا</div>
-        </div>
-        <div class="meter{% if item.gap %} meter-warn{% endif %}" role="img" aria-label="المقاعد تغطي {{ item.coverage }} بالمئة من الطلبات"><i style="--value: {{ item.coverage }}%"></i></div>
-        {% if not item.capacity %}<span class="badge badge-warn">بلا شعبة</span>
-        {% elif item.gap %}<span class="badge badge-warn">عجز <span class="num">{{ item.gap }}</span></span>
-        {% else %}<span class="badge badge-ok">يكفي</span>{% endif %}
-      </li>
-      {% empty %}
-      <li class="muted">لا توجد طلبات تسجيل في هذا الفصل.</li>
-      {% endfor %}
+{% if user.is_staff %}
+<div class="split-even">
+  <section class="panel" aria-labelledby="next-title">
+    <h2 id="next-title">الخطوة التالية</h2>
+    {% if latest_run %}
+    <p>آخر نتيجة محفوظة: <strong>{{ latest_run.get_scenario_type_display }}</strong> · {{ latest_run.created_at|date:"j F Y، H:i" }}.</p>
+    <p class="actions"><a class="btn" href="{% url 'optimizer:home' %}?run={{ latest_run.pk }}">افتح النتيجة</a>{% if perms.optimizer.view_optimizationrun %}<a class="btn btn-quiet" href="{% url 'optimizer:report' latest_run.pk %}">التقرير</a>{% endif %}</p>
+    {% else %}
+    <p>لم تُحسب نتيجة لهذا الفصل بعد. ابدأ بالتوزيع الأساسي ثم جرّب السيناريوهات.</p>
+    <p class="actions"><a class="btn btn-primary" href="{% url 'optimizer:home' %}">احسب التوزيع</a></p>
+    {% endif %}
+  </section>
+  <section class="panel" aria-labelledby="check-title">
+    <h2 id="check-title">جاهزية البيانات</h2>
+    <ul class="checklist">
+      <li class="{% if unscheduled_sections %}is-warn{% else %}is-ok{% endif %}">{% if unscheduled_sections %}<span class="num">{{ unscheduled_sections }}</span> شعبة بلا موعد محاضرة؛ لن يوزَّع عليها أحد. <a href="{% url 'academics:sections' %}">راجع الشعب</a>{% else %}لكل شعبة موعد محاضرة.{% endif %}</li>
+      <li class="is-ok">{{ requests_count }} طلبًا من {{ students_count }} طالبًا.</li>
     </ul>
-  </div>
-</section>
+  </section>
+</div>
+{% endif %}
 
 {% if can_reset %}
-<section class="section" aria-labelledby="reset-title">
-  <div class="card-quiet">
-    <h2 id="reset-title" class="small">إعادة ضبط المثال</h2>
-    <p class="muted small">ينشئ نسخة جديدة من فصل المثال ويحسب نتيجتها. النسخ السابقة ونتائجها تبقى للمراجعة.</p>
-    <form method="post" class="actions footnote" data-pending="جارٍ التجهيز…">{% csrf_token %}
-      <input type="hidden" name="action" value="reset_example">
-      <button class="button button-secondary button-small" type="submit">إنشاء نسخة جديدة</button>
-    </form>
-  </div>
-</section>
+<details class="disclosure">
+  <summary>إنشاء نسخة جديدة من بيانات العرض</summary>
+  <p>ينشئ فصلًا جديدًا ببيانات العرض نفسها ويحسب نتيجته. الفصول السابقة ونتائجها تبقى كما هي.</p>
+  <form method="post" data-pending="جارٍ الإنشاء…">{% csrf_token %}
+    <input type="hidden" name="action" value="reset_example">
+    <button class="btn btn-sm" type="submit">إنشاء نسخة</button>
+  </form>
+</details>
 {% endif %}
 {% else %}
 <header class="page-head">
   <div>
-    <h1>بيانات الفصل</h1>
-    <p>بيانات المقررات غير متاحة حاليًا. ستظهر هنا بعد أن تجهّز الإدارة فصل المثال.</p>
+    <h1>لا يوجد فصل دراسي بعد</h1>
+    <p class="lede">{% if user.is_staff %}أنشئ فصلًا ثم استورد مقرراته وشعبه وطلابه وطلباتهم.{% else %}بيانات المقررات غير متاحة حاليًا.{% endif %}</p>
   </div>
+  {% if perms.academics.add_academicterm %}<div class="head-actions"><a class="btn btn-primary" href="{% url 'academics:term_create' %}">فصل جديد</a></div>{% endif %}
 </header>
-{% endif %}
-
-{% if can_add_course or can_edit_course or can_delete_course %}
-<section class="section" id="course-catalog" aria-labelledby="catalog-title">
-  <div class="section-head">
-    <div>
-      <span class="eyebrow">إدارة المقررات</span>
-      <h2 id="catalog-title">كتالوج المقررات</h2>
-    </div>
-    {% if can_add_course %}<a class="button button-small" href="{% url 'academics:course_create' %}">إضافة مقرر</a>{% endif %}
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th scope="col">الرمز</th><th scope="col">المقرر</th><th scope="col">الساعات</th>{% if can_edit_course or can_delete_course %}<th scope="col"><span class="muted">إجراءات</span></th>{% endif %}</tr></thead>
-      <tbody>
-        {% for course in managed_courses %}
-        <tr>
-          <td><span class="code">{{ course.code }}</span></td>
-          <td>{{ course.title }}</td>
-          <td class="num">{{ course.credit_hours }}</td>
-          {% if can_edit_course or can_delete_course %}
-          <td class="row-actions">
-            {% if can_edit_course %}<a href="{% url 'academics:course_edit' course.pk %}" aria-label="تعديل {{ course.title }}">تعديل</a>{% endif %}
-            {% if can_delete_course %}<a class="delete" href="{% url 'academics:course_delete' course.pk %}" aria-label="حذف {{ course.title }}">حذف</a>{% endif %}
-          </td>
-          {% endif %}
-        </tr>
-        {% empty %}
-        <tr><td colspan="4" class="muted">لا توجد مقررات بعد.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
 {% endif %}
 {% endblock %}

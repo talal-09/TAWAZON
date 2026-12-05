@@ -3,47 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <title>{% block title %}توازن{% endblock %} | توازن</title>
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}توازن{% endblock %} · توازن</title>
+  <link rel="preload" href="{% static 'core/fonts/noto-kufi-arabic.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'core/site.css' %}">
+  <link rel="icon" href="{% static 'core/favicon.svg' %}" type="image/svg+xml">
   <script src="{% static 'core/app.js' %}" defer></script>
 </head>
-<body>
+{% with section=request.resolver_match.namespace url_name=request.resolver_match.url_name staff=user.is_staff %}
+<body class="{% if staff %}is-staff{% else %}is-public{% endif %}{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
-  {% with section=request.resolver_match.namespace %}
-  <header class="chrome">
-    <div class="chrome-inner">
-      <a class="brand" href="{% url 'core:home' %}" aria-label="توازن، النظرة العامة">
-        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 4v16M5 20h14M4 9h16M7 9l-3 6h6zM17 9l-3 6h6z"/></svg>
-        توازن
-      </a>
-      <nav class="nav" aria-label="التنقل الرئيسي">
-        <a href="{% url 'core:home' %}"{% if section == 'core' and request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>نظرة عامة</a>
-        <a href="{% url 'academics:home' %}"{% if section == 'academics' %} aria-current="page"{% endif %}>بيانات الفصل</a>
-        <a href="{% url 'optimizer:home' %}"{% if section == 'optimizer' %} aria-current="page"{% endif %}>السيناريوهات</a>
-      </nav>
-      <div class="account">
-        {% if user.is_authenticated %}
-          <span class="who">{{ user.username }}</span>
-          <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button class="link-button" type="submit">خروج</button></form>
-        {% else %}
-          <a href="{% url 'core:login' %}">دخول</a>
-          <a class="button button-small" href="{% url 'core:register' %}">إنشاء حساب</a>
-        {% endif %}
-      </div>
+  <header class="topbar">
+    <a class="brand" href="{% url 'core:home' %}" aria-label="توازن، الصفحة الرئيسية">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27h26M5 27V14h22v13M5 14l3-5 3 5 3-5 3 5 3-5 3 5 3-5 2 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M13 27v-6h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+      <span>توازن</span>
+    </a>
+    {% if not staff %}
+    <nav class="topnav" aria-label="التنقل الرئيسي">
+      <a href="{% url 'core:home' %}"{% if section == 'core' and url_name == 'home' %} aria-current="page"{% endif %}>نظرة عامة</a>
+      <a href="{% url 'academics:home' %}"{% if section == 'academics' %} aria-current="page"{% endif %}>بيانات الفصل</a>
+      <a href="{% url 'optimizer:home' %}"{% if section == 'optimizer' %} aria-current="page"{% endif %}>النتيجة</a>
+    </nav>
+    {% endif %}
+    {% if switchable_terms %}
+    <form class="term-switch" method="get" action="{{ request.path }}" data-autosubmit>
+      <label for="term-switch">الفصل</label>
+      <select id="term-switch" name="term">
+        {% for item in switchable_terms %}<option value="{{ item.pk }}"{% if item.pk == current_term.pk %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-on-dark" type="submit" data-hide-with-js>عرض</button>
+    </form>
+    {% elif current_term %}
+    <p class="term-label">{{ current_term.name }}</p>
+    {% endif %}
+    <div class="account">
+      {% if user.is_authenticated %}
+        <span class="who" title="الحساب">{{ user.get_username }}</span>
+        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button class="link-on-dark" type="submit">خروج</button></form>
+      {% else %}
+        <a class="link-on-dark" href="{% url 'core:login' %}">دخول الموظفين</a>
+      {% endif %}
     </div>
   </header>
-  {% endwith %}
 
-  <main id="main" class="page" tabindex="-1">
-    {% if messages %}
-    <div class="messages" role="status">
-      {% for message in messages %}<p class="notice{% if message.tags == 'error' %} notice-error{% elif message.tags == 'warning' %} notice-warn{% endif %}">{{ message }}</p>{% endfor %}
-    </div>
+  <div class="frame">
+    {% if staff %}
+    <nav class="rail" aria-label="أقسام العمل">
+      <p class="rail-group">الفصل</p>
+      <a href="{% url 'academics:home' %}"{% if section == 'academics' and url_name == 'home' %} aria-current="page"{% endif %}>الطلب والمقاعد</a>
+      {% if perms.academics.view_section %}<a href="{% url 'academics:sections' %}"{% if url_name == 'sections' or url_name == 'section_create' or url_name == 'section_edit' %} aria-current="page"{% endif %}>الشعب والمواعيد</a>{% endif %}
+      {% if perms.academics.view_student %}<a href="{% url 'academics:students' %}"{% if url_name == 'students' or url_name == 'student_detail' or url_name == 'student_edit' or url_name == 'student_create' %} aria-current="page"{% endif %}>الطلاب</a>{% endif %}
+      {% if perms.academics.view_courserequest %}<a href="{% url 'academics:requests' %}"{% if url_name == 'requests' or url_name == 'request_create' %} aria-current="page"{% endif %}>طلبات التسجيل</a>{% endif %}
+      <p class="rail-group">القرار</p>
+      <a href="{% url 'optimizer:home' %}"{% if section == 'optimizer' %} aria-current="page"{% endif %}>السيناريوهات والنتائج</a>
+      <p class="rail-group">الإعداد</p>
+      {% if perms.academics.view_course %}<a href="{% url 'academics:courses' %}"{% if url_name == 'courses' or url_name == 'course_create' or url_name == 'course_edit' %} aria-current="page"{% endif %}>المقررات</a>{% endif %}
+      {% if perms.academics.add_course or perms.academics.add_student or perms.academics.add_section or perms.academics.add_courserequest %}<a href="{% url 'academics:import' %}"{% if url_name == 'import' %} aria-current="page"{% endif %}>استيراد البيانات</a>{% endif %}
+      {% if perms.academics.view_academicterm %}<a href="{% url 'academics:terms' %}"{% if url_name == 'terms' or url_name == 'term_create' or url_name == 'term_edit' %} aria-current="page"{% endif %}>الفصول الدراسية</a>{% endif %}
+      {% if user.is_superuser %}<a href="{% url 'admin:index' %}">لوحة الإدارة</a>{% endif %}
+    </nav>
     {% endif %}
-    {% block content %}{% endblock %}
-  </main>
+    <main id="main" class="workspace" tabindex="-1">
+      {% if messages %}
+      <div class="messages" role="status">
+        {% for message in messages %}<p class="notice notice-{{ message.tags|default:'info' }}">{{ message }}</p>{% endfor %}
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 
-  <footer class="site-footer">توازن · نموذج أولي لهاكثون. جميع الأسماء والأرقام افتراضية، والنتائج مقترحات لا تسجيلات فعلية.</footer>
+  <footer class="site-footer">
+    <p>توازن · أداة لتوزيع مقاعد الشعب. الأرقام مقترحات حتى يطبّقها موظف مخوّل.</p>
+  </footer>
 </body>
+{% endwith %}
 </html>

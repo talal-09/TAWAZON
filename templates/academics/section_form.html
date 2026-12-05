@@ -1,0 +1,30 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="المسار"><a href="{% url 'academics:sections' %}">الشعب والمواعيد</a><span aria-hidden="true">‹</span><span aria-current="page">{{ heading }}</span></nav>
+<section class="sheet sheet-wide" aria-labelledby="form-title">
+  <h1 id="form-title">{{ heading }}</h1>
+  <p class="lede">{{ term.name }}</p>
+  <form method="post" class="form" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    <div class="form-row">{% for field in form %}{% include 'includes/field.html' %}{% endfor %}</div>
+    <fieldset class="meetings">
+      <legend>مواعيد المحاضرات</legend>
+      <p class="help">الشعبة بلا موعد لا يوزَّع عليها أحد. اترك الصفوف الزائدة فارغة.</p>
+      {{ formset.management_form }}
+      {% if formset.non_form_errors %}<div class="notice notice-error" role="alert">{% for error in formset.non_form_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      {% for meeting in formset %}
+      <div class="form-row meeting-row">
+        {% for hidden in meeting.hidden_fields %}{{ hidden }}{% endfor %}
+        {% for field in meeting.visible_fields %}{% if field.name != 'DELETE' %}{% include 'includes/field.html' %}{% endif %}{% endfor %}
+        {% if meeting.instance.pk %}<div class="field field-check">{{ meeting.DELETE }}<label for="{{ meeting.DELETE.id_for_label }}">حذف الموعد</label></div>{% endif %}
+      </div>
+      {% endfor %}
+    </fieldset>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">حفظ الشعبة</button>
+      <a class="btn btn-quiet" href="{% url 'academics:sections' %}">إلغاء</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

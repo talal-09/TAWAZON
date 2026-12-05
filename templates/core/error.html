@@ -1,0 +1,10 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="sheet sheet-narrow error-page">
+  <p class="error-code num">{{ code }}</p>
+  <h1>{{ title }}</h1>
+  <p class="lede">{{ detail }}</p>
+  <div class="form-actions"><a class="btn btn-primary" href="{% url 'academics:home' %}">إلى بيانات الفصل</a><a class="btn btn-quiet" href="{% url 'core:home' %}">الصفحة الرئيسية</a></div>
+</section>
+{% endblock %}

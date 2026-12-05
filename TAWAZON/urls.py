@@ -26,3 +26,6 @@ urlpatterns = [
     path('academics/', include('academics.urls')),
     path('optimizer/', include('optimizer.urls')),
 ]
+
+handler403 = 'core.views.permission_denied'
+handler404 = 'core.views.page_not_found'

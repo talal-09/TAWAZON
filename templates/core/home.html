@@ -1,57 +1,77 @@
 {% extends 'core/base.html' %}
-{% block title %}نظرة عامة{% endblock %}
+{% block title %}توزيع المقاعد بالأولويات{% endblock %}
+{% block body_class %} is-landing{% endblock %}
 {% block content %}
 <section class="hero" aria-labelledby="hero-title">
-  <div>
-    <span class="eyebrow">تخطيط الشعب والمقاعد</span>
-    <h1 id="hero-title">مقعد واحد في المكان الصحيح <em>يغيّر خطة طالب.</em></h1>
-    <p class="lead">توازن يقرأ طلبات التسجيل، ويوزّعها على الشعب وفق أولويات واضحة، ثم يتيح لك تجربة القرار — مقاعد إضافية، شعبة جديدة، أو موعد بديل — قبل تنفيذه.</p>
+  <div class="hero-copy">
+    <h1 id="hero-title">حين يتجاوز الطلب المقاعد، يحدد توازن أين يصنع المقعد الفرق.</h1>
+    <p class="lede">يقرأ طلبات التسجيل كلها، ويوزّعها على الشعب بأولويات معلنة، ثم يتيح لموظفي التسجيل تجربة القرار ومقارنته قبل تطبيقه.</p>
     <div class="actions">
-      <a class="button" href="{% url 'optimizer:home' %}">افتح السيناريوهات</a>
-      <a class="button button-secondary" href="{% url 'academics:home' %}">بيانات الفصل</a>
+      {% if user.is_staff %}
+      <a class="btn btn-primary btn-lg" href="{% url 'academics:home' %}">افتح بيانات الفصل</a>
+      <a class="btn btn-lg" href="{% url 'optimizer:home' %}">السيناريوهات</a>
+      {% else %}
+      <a class="btn btn-primary btn-lg" href="{% url 'academics:home' %}">شاهد الطلب والمقاعد</a>
+      <a class="btn btn-lg" href="{% url 'core:login' %}">دخول الموظفين</a>
+      {% endif %}
     </div>
-    <p class="fineprint">نموذج أولي · بيانات افتراضية · كل رقم هنا يحسبه المحرك فعلًا</p>
   </div>
 
   {% if chart %}
-  <article class="card" id="capacity-visual" aria-labelledby="showcase-title"
-           data-before-requests="{{ chart.before_requests }}"
-           data-before-seats="{{ chart.before_seats }}"
-           data-after-requests="{{ chart.after_requests }}"
-           data-after-seats="{{ chart.after_seats }}"
-           data-remaining="{{ chart.remaining_requests }}">
-    <div class="showcase-head">
-      <h2 id="showcase-title">{{ showcase.term.name }}</h2>
-      <span class="badge">{{ showcase.get_scenario_type_display }}</span>
+  <figure class="hero-proof" id="capacity-visual"
+          data-before-requests="{{ chart.before_requests }}"
+          data-before-seats="{{ chart.before_seats }}"
+          data-after-requests="{{ chart.after_requests }}"
+          data-after-seats="{{ chart.after_seats }}"
+          data-remaining="{{ chart.remaining_requests }}">
+    <figcaption>
+      <strong>{{ showcase.term.name }}</strong>
+      <span>{% if showcase.scenario_section %}{{ showcase.scenario_section.course.title }} <span class="code">{{ showcase.scenario_section.course.code }}</span>{% endif %}</span>
+    </figcaption>
+    {% if chart.course %}
+    <div class="proof-walls">
+      <div class="proof-row">
+        <span class="proof-label">قبل</span>
+        <div class="wall wall-lg" role="img" aria-label="{{ chart.course.requests }} طلبًا مقابل {{ chart.course.seats }} مقعدًا، عجز {{ chart.course.gap_before }}">
+          <span class="wall-seat" style="--w: {{ chart.course.seat_share }}%"></span><span class="wall-gap" style="--w: {{ chart.course.gap_share }}%"></span>
+        </div>
+        <span class="proof-figure"><span class="num">{{ chart.course.seats }}</span> مقعدًا · عجز <span class="num">{{ chart.course.gap_before }}</span></span>
+      </div>
+      <div class="proof-row">
+        <span class="proof-label">بعد</span>
+        <div class="wall wall-lg" role="img" aria-label="{{ chart.course.seats_after }} مقعدًا بعد إضافة {{ showcase.extra_seats }}، عجز {{ chart.course.gap_after }}">
+          <span class="wall-seat" style="--w: {{ chart.course.seat_share }}%"></span><span class="wall-added" style="--w: {{ chart.course.added_share }}%"></span><span class="wall-gap" style="--w: {{ chart.course.gap_after_share }}%"></span>
+        </div>
+        <span class="proof-figure"><span class="num">{{ chart.course.seats_after }}</span> مقعدًا · عجز <span class="num">{{ chart.course.gap_after }}</span></span>
+      </div>
     </div>
-    <span class="big-number"><span class="num">+{{ chart.gain }}</span></span>
-    <p class="big-label">طلبًا حصلت على مقعد بإضافة <span class="num">{{ showcase.extra_seats }}</span> مقاعد إلى {% if showcase.scenario_section %}{{ showcase.scenario_section.course.title }}، شعبة {{ showcase.scenario_section.code }}{% else %}شعبة واحدة{% endif %}.</p>
-
-    <div class="compare" role="group" aria-label="الطلب والمقاعد قبل القرار وبعده">
-      <div class="meter-row"><span>الطلبات</span><div class="meter meter-muted"><i style="--value: {{ chart.request_rate }}%"></i></div><strong class="num">{{ chart.before_requests }}</strong></div>
-      <div class="meter-row"><span>مقاعد قبل</span><div class="meter meter-muted"><i style="--value: {{ chart.before_seat_rate }}%"></i></div><strong class="num">{{ chart.before_seats }}</strong></div>
-      <div class="meter-row"><span>مقاعد بعد</span><div class="meter"><i style="--value: {{ chart.after_seat_rate }}%"></i></div><strong class="num">{{ chart.after_seats }}</strong></div>
-      <div class="meter-row"><span>مُسند قبل</span><div class="meter meter-muted"><i style="--value: {{ chart.before_assigned_rate }}%"></i></div><strong class="num">{{ chart.before_assigned }}</strong></div>
-      <div class="meter-row"><span>مُسند بعد</span><div class="meter"><i style="--value: {{ chart.after_assigned_rate }}%"></i></div><strong class="num">{{ chart.after_requests }}</strong></div>
-    </div>
-    <p class="muted small footnote">يبقى <span class="num">{{ chart.remaining_requests }}</span> طلبًا بلا مقعد. <a href="{% url 'optimizer:home' %}?run={{ showcase.pk }}">اعرف السبب</a></p>
-  </article>
+    {% endif %}
+    <p class="proof-verdict">إضافة <span class="num">{{ showcase.extra_seats }}</span> مقاعد لشعبة {{ showcase.scenario_section.code }} تمنح <strong><span class="num">{{ chart.gain }}</span> طلبات إضافية</strong> مقعدًا: <span class="num">{{ chart.before_assigned }}</span> ← <span class="num">{{ chart.after_requests }}</span> من <span class="num">{{ chart.before_requests }}</span> طلبًا في الفصل.</p>
+    <p class="help">يبقى <span class="num">{{ chart.remaining_requests }}</span> طلبًا بلا مقعد، ولكل منها سبب محتمل. <a href="{% url 'optimizer:home' %}?run={{ showcase.pk }}">اعرض النتيجة</a></p>
+  </figure>
   {% else %}
-  <article class="card">
-    <span class="eyebrow">لا توجد نتيجة محفوظة بعد</span>
-    <p class="muted">تظهر هنا مقارنة الطلب والمقاعد بعد تجهيز بيانات المثال وحساب أول سيناريو.</p>
-  </article>
+  <figure class="hero-proof">
+    <figcaption><strong>لا توجد نتيجة محفوظة بعد</strong></figcaption>
+    <p class="help">تظهر هنا مقارنة الطلب والمقاعد بعد حساب أول قرار.</p>
+  </figure>
   {% endif %}
 </section>
 
-<section class="section" aria-labelledby="how-title">
-  <div class="section-head">
-    <h2 id="how-title">من طلبات متزاحمة إلى قرار محسوب</h2>
-  </div>
-  <div class="grid grid-3 steps">
-    <article class="card step"><h3>افهم الضغط</h3><p>أين يتجاوز الطلب المقاعد، ومن المتأثر: المتوقع تخرجهم أولًا.</p></article>
-    <article class="card step"><h3>وزّع بالأولويات</h3><p>المطلوب للتخرج، ثم المتوقع تخرجهم، ثم مقرر لكل طالب، ثم أكبر عدد من الطلبات — دون تعارض أو تجاوز للساعات.</p></article>
-    <article class="card step"><h3>جرّب قبل التنفيذ</h3><p>قارن أثر زيادة مقاعد أو فتح شعبة أو نقل موعد، دون أن يتغيّر أي تسجيل فعلي.</p></article>
+<section class="flow" aria-labelledby="flow-title">
+  <h2 id="flow-title">من ملف الطلبات إلى تسجيل معتمد</h2>
+  <ol class="flow-steps">
+    <li><strong>استورد</strong><p>المقررات والشعب والطلاب والطلبات من ملفات CSV، مع فحص كل سطر قبل الحفظ.</p></li>
+    <li><strong>افهم الضغط</strong><p>كل مقرر جدار من المقاعد، وما يتجاوزه طلبات بلا مقعد، والعجز الأكبر أولًا.</p></li>
+    <li><strong>جرّب القرار</strong><p>مقاعد إضافية، أو شعبة جديدة، أو موعد بديل، مقارنةً بخط أساس لا يخسر فيه أحد مقعده.</p></li>
+    <li><strong>طبّق واطبع</strong><p>اعتمد النتيجة لتصبح تسجيلات فعلية، مع إمكانية التراجع، وتقرير جاهز للاجتماع.</p></li>
+  </ol>
+</section>
+
+<section class="rules" aria-labelledby="rules-title">
+  <h2 id="rules-title">أولويات معلنة، وقيود لا تُكسر</h2>
+  <div class="rules-grid">
+    <ol><li>المقررات المطلوبة للتخرج</li><li>الطلاب المتوقع تخرجهم</li><li>مقرر واحد على الأقل لكل طالب</li><li>أكبر عدد من الطلبات</li></ol>
+    <ul><li>لا تجاوز لسعة أي شعبة</li><li>لا تعارض في المواعيد</li><li>لا تجاوز لحد ساعات الطالب</li><li>لا مقرر دون متطلبه السابق</li></ul>
   </div>
 </section>
 {% endblock %}

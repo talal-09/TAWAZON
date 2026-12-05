@@ -36,14 +36,14 @@ class AppRoutesTests(TestCase):
     def test_optimizer_page_has_public_read_only_view(self):
         response = self.client.get(reverse('optimizer:home'))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'عرض عام للنتيجة')
+        self.assertContains(response, 'عرض عام')
 
     def test_registration_login_and_logout_from_site(self):
         response = self.client.post(reverse('core:register'), {
             'username': 'newviewer', 'password1': 'StrongPass_8472!',
             'password2': 'StrongPass_8472!',
         })
-        self.assertRedirects(response, reverse('optimizer:home'))
+        self.assertRedirects(response, reverse('academics:home'))
         user = get_user_model().objects.get(username='newviewer')
         self.assertFalse(user.is_staff)
         self.assertEqual(self.client.post(reverse('optimizer:home'), {'action': 'baseline'}).status_code, 403)
@@ -53,7 +53,7 @@ class AppRoutesTests(TestCase):
             'username': 'newviewer', 'password': 'StrongPass_8472!',
             'next': 'https://outside.example/',
         })
-        self.assertRedirects(response, reverse('optimizer:home'))
+        self.assertRedirects(response, reverse('academics:home'))
 
     def test_invalid_registration_does_not_create_account(self):
         response = self.client.post(reverse('core:register'), {

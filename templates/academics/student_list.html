@@ -1,0 +1,42 @@
+{% extends 'core/base.html' %}
+{% block title %}الطلاب{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>الطلاب</h1><p class="lede">{{ page.paginator.count }} طالبًا. الطلبات والتسجيلات تخص {{ term.name|default:"الفصل الحالي" }}.</p></div>
+  <div class="head-actions">
+    {% if perms_student.add %}<a class="btn btn-quiet" href="{% url 'academics:import' %}?kind=students">استيراد</a><a class="btn btn-primary" href="{% url 'academics:student_create' %}">طالب جديد</a>{% endif %}
+  </div>
+</header>
+<form class="table-tools" method="get" role="search">
+  <div class="field"><label for="q">بحث</label><input id="q" type="search" name="q" value="{{ query }}" placeholder="الاسم أو الرقم الجامعي" autocomplete="off"></div>
+  <div class="field"><label for="status">عرض</label>
+    <select id="status" name="status">
+      <option value=""{% if not status %} selected{% endif %}>كل الطلاب</option>
+      <option value="graduating"{% if status == 'graduating' %} selected{% endif %}>المتوقع تخرجهم</option>
+      <option value="with_requests"{% if status == 'with_requests' %} selected{% endif %}>لديهم طلبات</option>
+    </select>
+  </div>
+  <button class="btn" type="submit">بحث</button>
+  {% if query or status %}<a class="btn btn-quiet" href="{% url 'academics:students' %}">مسح</a>{% endif %}
+</form>
+<div class="table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">الرقم الجامعي</th><th scope="col">الاسم</th><th scope="col">الحالة</th><th scope="col" class="n">أقصى ساعات</th><th scope="col" class="n">الطلبات</th><th scope="col" class="n">المسجّل</th></tr></thead>
+    <tbody>
+      {% for student in page %}
+      <tr>
+        <td><span class="num" dir="ltr">{{ student.student_number }}</span></td>
+        <th scope="row"><a href="{% url 'academics:student_detail' student.pk %}">{{ student.full_name }}</a></th>
+        <td>{% if student.expected_to_graduate %}<span class="tag tag-info">متوقع تخرجه</span>{% endif %}</td>
+        <td class="n num">{{ student.max_credit_hours }}</td>
+        <td class="n num">{{ student.term_requests }}</td>
+        <td class="n num">{% if student.term_requests and student.term_enrolled < student.term_requests %}<span class="tag tag-warn">{{ student.term_enrolled }} من {{ student.term_requests }}</span>{% else %}{{ student.term_enrolled }}{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="empty-cell">{% if query or status %}لا نتائج لهذا البحث.{% else %}لا يوجد طلاب بعد. استوردهم من ملف.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'includes/pager.html' %}
+{% endblock %}
