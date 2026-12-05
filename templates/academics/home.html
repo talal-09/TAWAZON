@@ -5,7 +5,7 @@
 <header class="page-head">
   <div>
     <h1 id="term-title">الطلب والمقاعد · {{ term.name }}</h1>
-    <p class="lede">كل مقرر جدارٌ من المقاعد. ما يتجاوز الجدار طلبات لا تجد مقعدًا؛ المقررات ذات العجز الأكبر أولًا.</p>
+    <p class="lede">كل مقرر شريطٌ من المقاعد على مقياس واحد. الجزء الأحمر طلبات لا تجد مقعدًا؛ المقررات ذات العجز الأكبر أولًا.</p>
   </div>
   <div class="head-actions">
     {% if user.is_staff %}<a class="btn btn-primary" href="{% url 'optimizer:home' %}">جرّب قرارًا</a>{% else %}<a class="btn btn-primary" href="{% url 'optimizer:home' %}">اعرض النتيجة</a>{% endif %}

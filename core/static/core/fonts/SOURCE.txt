@@ -1,1 +1,1 @@
-Noto Kufi Arabic (SIL Open Font License 1.1), https://fonts.google.com/noto/specimen/Noto+Kufi+Arabic — subsets: arabic, latin; weights 400–800 variable. Fetched from fonts.gstatic.com v27 on 2026-12-05.
+Noto Sans Arabic (SIL Open Font License 1.1), https://fonts.google.com/noto/specimen/Noto+Sans+Arabic - subsets: arabic, latin; weights 400-700 variable. Fetched from fonts.gstatic.com v33 on 2026-12-05.

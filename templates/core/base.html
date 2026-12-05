@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#def4e5">
   <title>{% block title %}توازن{% endblock %} · توازن</title>
-  <link rel="preload" href="{% static 'core/fonts/noto-kufi-arabic.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'core/fonts/noto-sans-arabic.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'core/site.css' %}">
   <link rel="icon" href="{% static 'core/favicon.svg' %}" type="image/svg+xml">
   <script src="{% static 'core/app.js' %}" defer></script>
@@ -15,7 +16,7 @@
   <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
   <header class="topbar">
     <a class="brand" href="{% url 'core:home' %}" aria-label="توازن، الصفحة الرئيسية">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27h26M5 27V14h22v13M5 14l3-5 3 5 3-5 3 5 3-5 3 5 3-5 2 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M13 27v-6h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="currentColor"/><path d="M14 7v13M8.5 20h11M6 10.5h16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M6 10.5l-2.5 5.5h5zM22 10.5l-2.5 5.5h5z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
       <span>توازن</span>
     </a>
     {% if not staff %}
