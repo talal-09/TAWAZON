@@ -9,7 +9,9 @@ from django.db.models import Sum
 from academics.models import Course, CourseRequest, Enrollment, MeetingTime, Section, Student
 
 from optimizer.models import OptimizationRun, ProposedEnrollment
-from optimizer.services.solver import POLICY_VERSION, diagnose_unassigned
+from optimizer.services.solver import (
+    POLICY_VERSION, diagnose_unassigned, recommend_seat_increases, solve_term,
+)
 
 
 def fingerprint_term(term):
@@ -135,3 +137,35 @@ def save_result(
             for item in result.assignments
         ])
     return run
+
+
+def save_showcase(term):
+    """Solve the baseline and the public seat scenario for an example term, then save it.
+
+    Raises ValueError when the solver cannot produce a usable answer.
+    """
+    from academics.management.commands.seed_example import (
+        SHOWCASE_COURSE_CODE, SHOWCASE_EXTRA_SEATS, SHOWCASE_SECTION_CODE,
+    )
+
+    baseline = solve_term(term)
+    if baseline.status not in {"OPTIMAL", "FEASIBLE"}:
+        raise ValueError(f"تعذر حساب خط الأساس: {baseline.status}")
+    section = Section.objects.filter(
+        term=term, course__code=SHOWCASE_COURSE_CODE, code=SHOWCASE_SECTION_CODE,
+    ).select_related("course", "term").first()
+    if section is None:
+        raise ValueError("شعبة سيناريو العرض غير موجودة في هذا الفصل.")
+    scenario = solve_term(
+        term, seat_increases={section.pk: SHOWCASE_EXTRA_SEATS},
+        protected_request_ids={item.request_id for item in baseline.assignments},
+    )
+    if scenario.status not in {"OPTIMAL", "FEASIBLE"}:
+        raise ValueError(f"تعذر حساب السيناريو: {scenario.status}")
+    return save_result(
+        term, scenario, baseline_result=baseline,
+        scenario_type=OptimizationRun.Scenario.SEATS,
+        scenario_section=section, extra_seats=SHOWCASE_EXTRA_SEATS,
+        scenario_settings={"section": str(section), "extra_seats": SHOWCASE_EXTRA_SEATS},
+        recommendations=recommend_seat_increases(term, baseline),
+    )

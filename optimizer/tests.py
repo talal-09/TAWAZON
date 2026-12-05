@@ -330,20 +330,20 @@ class ExampleDataTests(TestCase):
         self.assertEqual(len(result.unassigned_request_ids), 2)
         self.assertTrue(graduating_request_ids <= assigned_ids)
 
-    def test_large_example_has_100_students_and_is_repeatable(self):
+    def test_large_example_has_120_students_and_is_repeatable(self):
         output = StringIO()
         call_command("seed_example", large=True, stdout=output)
         term = AcademicTerm.objects.get(name=LARGE_EXAMPLE_TERM_NAME)
-        students = Student.objects.exclude(student_number__startswith="EX")
+        students = Student.objects.exclude(student_number__startswith="D")
         numbers = list(students.values_list("student_number", flat=True))
 
-        self.assertEqual(len(numbers), 100)
-        self.assertTrue(all(len(number) == 9 and 439 <= int(number[:3]) <= 446 for number in numbers))
-        self.assertEqual(students.filter(student_number__startswith="439").count(), 13)
-        self.assertEqual(students.filter(expected_to_graduate=True).count(), 13)
-        self.assertEqual(Course.objects.filter(sections__term=term).distinct().count(), 5)
-        self.assertEqual(Section.objects.filter(term=term).count(), 10)
-        self.assertEqual(CourseRequest.objects.filter(term=term).count(), 204)
+        self.assertEqual(len(numbers), 120)
+        self.assertTrue(all(len(number) == 8 and 443 <= int(number[:3]) <= 445 for number in numbers))
+        self.assertEqual(students.filter(student_number__startswith="443").count(), 28)
+        self.assertEqual(students.filter(expected_to_graduate=True).count(), 28)
+        self.assertEqual(Course.objects.filter(sections__term=term).distinct().count(), 7)
+        self.assertEqual(Section.objects.filter(term=term).count(), 11)
+        self.assertEqual(CourseRequest.objects.filter(term=term).count(), 272)
         missing_section = Course.objects.get(code=UNSCHEDULED_COURSE[0])
         self.assertFalse(Section.objects.filter(term=term, course=missing_section).exists())
         self.assertEqual(CourseRequest.objects.filter(
@@ -353,8 +353,8 @@ class ExampleDataTests(TestCase):
         ).count(), 4)
 
         call_command("seed_example", large=True, stdout=output)
-        self.assertEqual(CourseRequest.objects.filter(term=term).count(), 204)
-        self.assertEqual(Student.objects.count(), 106)
+        self.assertEqual(CourseRequest.objects.filter(term=term).count(), 272)
+        self.assertEqual(Student.objects.count(), 126)
 
         result = solve_term(term)
         assigned_ids = {assignment.request_id for assignment in result.assignments}
@@ -362,15 +362,17 @@ class ExampleDataTests(TestCase):
             term=term, student__expected_to_graduate=True,
         ).values_list("pk", flat=True))
         self.assertIn(result.status, {"OPTIMAL", "FEASIBLE"})
-        self.assertEqual(len(result.assignments), 140)
-        self.assertEqual(len(result.unassigned_request_ids), 64)
-        missing_graduate_ids = graduate_ids - assigned_ids
-        self.assertEqual(len(missing_graduate_ids), 4)
+        self.assertEqual(len(result.assignments), 181)
+        self.assertEqual(len(result.unassigned_request_ids), 82)
         reasons = diagnose_unassigned(term, result)
-        self.assertTrue(all(
-            reasons[str(request_id)] == 'لا توجد شعبة لهذا المقرر'
-            for request_id in missing_graduate_ids
-        ))
+        missing_graduate_ids = graduate_ids - assigned_ids
+        self.assertEqual({reasons[str(item)] for item in missing_graduate_ids}, {
+            'الشعب ممتلئة بعد التوزيع', 'المتطلبات السابقة غير مكتملة', 'لا توجد شعبة لهذا المقرر',
+        })
+        no_section_ids = {
+            item for item in missing_graduate_ids if reasons[str(item)] == 'لا توجد شعبة لهذا المقرر'
+        }
+        self.assertEqual(len(no_section_ids), 4)
 
         scenario = solve_term(term, new_section={
             'course_id': missing_section.pk, 'capacity': 4,
@@ -380,8 +382,8 @@ class ExampleDataTests(TestCase):
             }],
         }, protected_request_ids=assigned_ids)
         self.assertIn(scenario.status, {'OPTIMAL', 'FEASIBLE'})
-        self.assertEqual(len(scenario.assignments), 144)
-        self.assertTrue(missing_graduate_ids <= {
+        self.assertEqual(len(scenario.assignments), 185)
+        self.assertTrue(no_section_ids <= {
             item.request_id for item in scenario.assignments
         })
 
@@ -394,14 +396,14 @@ class ExampleDataTests(TestCase):
         self.assertEqual((requests.values('student_id').distinct().count(),
                           requests.values('course_id').distinct().count(),
                           Section.objects.filter(term=term).count(), requests.count()),
-                         (100, 6, 10, 204))
+                         (120, 8, 11, 272))
         self.assertEqual((run.baseline_after_assigned, run.after_assigned,
-                          len(run.unassigned_request_ids)), (140, 150, 54))
+                          len(run.unassigned_request_ids)), (190, 197, 75))
         self.assertEqual(len({
             row['student_number'] for row in run.unassigned_snapshot
-        }), 54)
+        }), 66)
         self.assertEqual((run.baseline_graduating_assigned,
-                          run.after_graduating_assigned), (26, 26))
+                          run.after_graduating_assigned), (42, 49))
         self.assertEqual(sum(
             row['course_code'] == UNSCHEDULED_COURSE[0]
             and row['graduating']
@@ -409,21 +411,21 @@ class ExampleDataTests(TestCase):
             for row in run.unassigned_snapshot
         ), 4)
         page = self.client.get(reverse('optimizer:home'), {'run': run.pk})
-        self.assertContains(page, 'من أصل 30 طلبًا')
-        self.assertEqual(page.context['unassigned_student_count'], 54)
-        self.assertEqual(page.context['unassigned_graduating_student_count'], 4)
-        self.assertContains(page, 'تخص 54 طالبًا')
+        self.assertContains(page, 'من أصل 60 طلبًا')
+        self.assertEqual(page.context['unassigned_student_count'], 66)
+        self.assertEqual(page.context['unassigned_graduating_student_count'], 10)
+        self.assertContains(page, 'تخص 66 طالبًا')
         academic_page = self.client.get(reverse('academics:home'))
-        self.assertEqual(academic_page.context['graduating_students_count'], 13)
-        self.assertContains(academic_page, '13 متوقع تخرجهم')
+        self.assertEqual(academic_page.context['graduating_students_count'], 28)
+        self.assertContains(academic_page, '28 متوقع تخرجهم')
 
         admin = get_user_model().objects.create(username='showcase_admin', is_staff=True, is_superuser=True)
         self.client.force_login(admin)
         response = self.client.post(reverse('optimizer:home'), {'term': term.pk})
         baseline_page = self.client.get(response['Location'])
-        self.assertEqual(baseline_page.context['unassigned_count'], 64)
-        self.assertEqual(baseline_page.context['unassigned_student_count'], 64)
-        self.assertEqual(baseline_page.context['unassigned_graduating_student_count'], 4)
+        self.assertEqual(baseline_page.context['unassigned_count'], 82)
+        self.assertEqual(baseline_page.context['unassigned_student_count'], 71)
+        self.assertEqual(baseline_page.context['unassigned_graduating_student_count'], 15)
 
     def test_prepare_showcase_replaces_older_visible_example(self):
         call_command('prepare_showcase', stdout=StringIO())
@@ -439,10 +441,10 @@ class ExampleDataTests(TestCase):
         call_command('prepare_showcase', stdout=StringIO())
         latest = OptimizationRun.objects.filter(scenario_type='seats').first()
         self.assertNotEqual(latest.pk, first.pk)
-        self.assertEqual(latest.total_requests, 204)
+        self.assertEqual(latest.total_requests, 272)
         academics_page = self.client.get(reverse('academics:home'))
         self.assertEqual(academics_page.context['term'], latest.term)
-        self.assertEqual(academics_page.context['requests_count'], 204)
+        self.assertEqual(academics_page.context['requests_count'], 272)
         self.assertEqual(self.client.get(reverse('core:home')).context['showcase'], latest)
 
 
@@ -477,7 +479,7 @@ class OptimizationPageTests(TestCase):
         self.assertContains(page, 'المقترح بعد التوزيع')
         self.assertContains(page, 'طلبات لم تجد مقعدًا')
         self.assertContains(page, 'تفسير محتمل')
-        self.assertContains(page, 'class="info-tip"')
+        self.assertContains(page, 'كيف يقرر المحرك')
         self.assertNotContains(page, 'بصمة البيانات:')
         self.assertNotContains(page, 'متطلب تشغيلي:')
 
@@ -511,7 +513,7 @@ class OptimizationPageTests(TestCase):
 
     def test_scenario_compares_results_without_changing_capacity(self):
         self.client.force_login(self.admin)
-        section = Section.objects.get(term=self.term, course__code='CS401', code='A')
+        section = Section.objects.get(term=self.term, course__code='CS221', code='A')
         original_capacity = section.capacity
 
         response = self.client.post(self.url, {
@@ -591,7 +593,7 @@ class OptimizationPageTests(TestCase):
         self.client.logout()
         page = self.client.get(response['Location'])
         self.assertEqual(page.status_code, 200)
-        self.assertNotContains(page, 'EX002')
+        self.assertNotContains(page, 'D1002')
         self.assertNotContains(page, 'تصدير CSV')
         private_term = AcademicTerm.objects.create(name='فصل خاص')
         private_run = OptimizationRun.objects.create(
@@ -602,7 +604,7 @@ class OptimizationPageTests(TestCase):
 
     def test_new_section_and_move_time_are_virtual(self):
         self.client.force_login(self.admin)
-        course = Course.objects.get(code='CS401')
+        course = Course.objects.get(code='CS221')
         response = self.client.post(self.url, {
             'action': 'new_section', 'term': self.term.pk, 'course': course.pk,
             'capacity': 5, 'weekday': 3, 'start_time': '13:00', 'end_time': '14:00',
@@ -623,7 +625,7 @@ class OptimizationPageTests(TestCase):
 
     def test_move_time_supports_sections_with_several_meetings(self):
         self.client.force_login(self.admin)
-        section = Section.objects.get(term=self.term, course__code='CS401', code='A')
+        section = Section.objects.get(term=self.term, course__code='CS221', code='A')
         kept = section.meeting_times.get()
         moved = MeetingTime.objects.create(
             section=section, weekday=MeetingTime.Weekday.WEDNESDAY, start_time=time(11), end_time=time(12),
@@ -690,6 +692,30 @@ class OptimizationPageTests(TestCase):
         self.assertEqual(page.context['graduating_requests_count'], expected_total)
         self.assertLessEqual(run.after_graduating_assigned, expected_total)
 
+    def test_public_view_shows_reason_counts_but_no_history_or_names(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {'term': self.term.pk})
+        run = OptimizationRun.objects.get()
+        self.client.logout()
+        self.term.is_example = True
+        self.term.save(update_fields=['is_example'])
+        page = self.client.get(self.url, {'run': run.pk})
+        self.assertEqual(sum(item['count'] for item in page.context['reason_breakdown']), len(run.unassigned_request_ids))
+        self.assertContains(page, 'لماذا بقيت طلبات بلا مقعد؟')
+        self.assertEqual(page.context['recent_runs'], [])
+        self.assertNotContains(page, 'آخر النتائج')
+        self.assertNotContains(page, run.unassigned_snapshot[0]['student_name'])
+
+    def test_student_names_are_escaped(self):
+        student = Student.objects.get(student_number='D1004')
+        student.full_name = '<script>alert(1)</script>'
+        student.save(update_fields=['full_name'])
+        self.client.force_login(self.admin)
+        response = self.client.post(self.url, {'term': self.term.pk})
+        page = self.client.get(response['Location'])
+        self.assertNotContains(page, '<script>alert(1)</script>')
+        self.assertContains(page, '&lt;script&gt;alert(1)&lt;/script&gt;')
+
     def test_csv_export_uses_saved_rows_and_escapes_formula(self):
         self.client.force_login(self.admin)
         self.client.post(self.url, {'term': self.term.pk})
@@ -713,7 +739,7 @@ class OptimizationPageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         latest = AcademicTerm.objects.order_by('-pk').first()
         self.assertTrue(latest.is_example)
-        self.assertEqual(CourseRequest.objects.filter(term=latest).count(), 204)
+        self.assertEqual(CourseRequest.objects.filter(term=latest).count(), 272)
         self.assertTrue(OptimizationRun.objects.filter(term=latest).exists())
 
 

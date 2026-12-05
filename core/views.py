@@ -16,7 +16,7 @@ def home(request):
         status=OptimizationRun.Status.COMPLETED,
         term__is_example=True,
         scenario_type=OptimizationRun.Scenario.SEATS,
-    ).select_related('term').first()
+    ).select_related('term', 'scenario_section__course').first()
     chart = None
     if showcase:
         before_seats = showcase.scenario_settings.get('baseline_capacity')
@@ -26,13 +26,22 @@ def home(request):
             )['total'] or 0
         after_seats = before_seats + showcase.extra_seats
         scale = max(showcase.total_requests, before_seats, after_seats, 1)
+
+        def rate(value):
+            return round(value * 100 / scale)
+
         chart = {
             'before_requests': showcase.total_requests,
             'before_seats': before_seats,
+            'before_assigned': showcase.baseline_after_assigned,
             'after_requests': showcase.after_assigned,
             'after_seats': after_seats,
-            'before_request_rate': round(showcase.total_requests * 100 / scale),
-            'before_seat_rate': round(before_seats * 100 / scale),
+            'request_rate': rate(showcase.total_requests),
+            'before_seat_rate': rate(before_seats),
+            'after_seat_rate': rate(after_seats),
+            'before_assigned_rate': rate(showcase.baseline_after_assigned),
+            'after_assigned_rate': rate(showcase.after_assigned),
+            'gain': max(0, showcase.after_assigned - showcase.baseline_after_assigned),
             'remaining_requests': max(0, showcase.total_requests - showcase.after_assigned),
         }
     return render(request, 'core/home.html', {'showcase': showcase, 'chart': chart})

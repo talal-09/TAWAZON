@@ -1,0 +1,49 @@
+{% load static %}<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}توازن{% endblock %} | توازن</title>
+  <link rel="stylesheet" href="{% static 'core/site.css' %}">
+  <script src="{% static 'core/app.js' %}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
+  {% with section=request.resolver_match.namespace %}
+  <header class="chrome">
+    <div class="chrome-inner">
+      <a class="brand" href="{% url 'core:home' %}" aria-label="توازن، النظرة العامة">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 4v16M5 20h14M4 9h16M7 9l-3 6h6zM17 9l-3 6h6z"/></svg>
+        توازن
+      </a>
+      <nav class="nav" aria-label="التنقل الرئيسي">
+        <a href="{% url 'core:home' %}"{% if section == 'core' and request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>نظرة عامة</a>
+        <a href="{% url 'academics:home' %}"{% if section == 'academics' %} aria-current="page"{% endif %}>بيانات الفصل</a>
+        <a href="{% url 'optimizer:home' %}"{% if section == 'optimizer' %} aria-current="page"{% endif %}>السيناريوهات</a>
+      </nav>
+      <div class="account">
+        {% if user.is_authenticated %}
+          <span class="who">{{ user.username }}</span>
+          <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button class="link-button" type="submit">خروج</button></form>
+        {% else %}
+          <a href="{% url 'core:login' %}">دخول</a>
+          <a class="button button-small" href="{% url 'core:register' %}">إنشاء حساب</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+  {% endwith %}
+
+  <main id="main" class="page" tabindex="-1">
+    {% if messages %}
+    <div class="messages" role="status">
+      {% for message in messages %}<p class="notice{% if message.tags == 'error' %} notice-error{% elif message.tags == 'warning' %} notice-warn{% endif %}">{{ message }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">توازن · نموذج أولي لهاكثون. جميع الأسماء والأرقام افتراضية، والنتائج مقترحات لا تسجيلات فعلية.</footer>
+</body>
+</html>

@@ -1,128 +1,57 @@
-{% load static %}
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>توازن | قرارات أكاديمية أوضح</title>
-    <link rel="stylesheet" href="{% static 'core/site.css' %}">
-</head>
-<body>
-    <div class="shell">
-        <header class="topbar">
-            <a class="brand" href="{% url 'core:home' %}" aria-label="توازن، الصفحة الرئيسية">
-                <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> توازن
-            </a>
-            <nav class="topnav" aria-label="التنقل الرئيسي">
-                <a href="{% url 'core:home' %}" aria-current="page">الرئيسية</a>
-                <a href="{% url 'academics:home' %}">البيانات الأكاديمية</a>
-                <a href="{% url 'optimizer:home' %}" class="nav-strong">لوحة القرار</a>
-            </nav>
-            {% include 'core/account_nav.html' %}
-        </header>
-
-        <main>
-            <section class="landing-hero" aria-labelledby="hero-title">
-                <div>
-                    <span class="eyebrow">تسجيل أذكى · قرار أوضح</span>
-                    <h1 id="hero-title" class="display">كل مقعد<br><em>يصنع فرقًا.</em></h1>
-                    <p class="lead">توازن يساعد الجامعة على فهم اختناقات التسجيل، توزيع الطلاب على الشعب، وتجربة أثر القرار قبل تنفيذه.</p>
-                    <div class="hero-actions">
-                        <a class="button" href="{% url 'optimizer:home' %}">استكشف لوحة القرار <span aria-hidden="true">←</span></a>
-                        <a class="button button-light" href="#how-it-works">كيف يعمل؟</a>
-                    </div>
-                    <p class="hero-note">نموذج أولي للهاكثون · بيانات افتراضية · نتائج يحسبها المحرك</p>
-                    {% if showcase %}<a class="showcase-link" href="{% url 'optimizer:home' %}?run={{ showcase.pk }}"><span>نتيجة محفوظة من المثال</span><strong><span class="ltr-seq">{{ showcase.baseline_after_assigned }} → {{ showcase.after_assigned }}</span> من {{ showcase.total_requests }} طلب</strong><small>مقترح قبل السيناريو ← مقترح بعده · ليست تسجيلات فعلية</small></a>{% endif %}
-                </div>
-                {% if chart %}
-                <div class="visual-frame" id="capacity-visual"
-                     data-before-requests="{{ chart.before_requests }}"
-                     data-before-seats="{{ chart.before_seats }}"
-                     data-after-requests="{{ chart.after_requests }}"
-                     data-after-seats="{{ chart.after_seats }}"
-                     data-remaining="{{ chart.remaining_requests }}">
-                    <div class="visual-head"><span>الطلب والمقاعد</span><span class="visual-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-                    <div class="visual-body">
-                        <div class="visual-stage">
-                            <div><p class="visual-title" id="visual-title">قبل القرار</p><p class="visual-subtitle" id="visual-subtitle">{% if chart.before_requests > chart.before_seats %}الطلب أعلى من المقاعد المتاحة.{% else %}الطلب والمقاعد في الوضع الحالي.{% endif %}</p></div>
-                            <div class="visual-switch" role="group" aria-label="مرحلة المقارنة">
-                                <button type="button" data-stage="before" aria-pressed="true">قبل</button>
-                                <button type="button" data-stage="after" aria-pressed="false">بعد</button>
-                            </div>
-                        </div>
-                        <div class="visual-row"><span id="visual-requests-label">الطلبات</span><div class="visual-bar" aria-hidden="true"><i id="visual-requests-bar" style="width:{{ chart.before_request_rate }}%"></i></div><strong id="visual-requests-value">{{ chart.before_requests }}</strong></div>
-                        <div class="visual-row"><span id="visual-seats-label">المقاعد</span><div class="visual-bar" aria-hidden="true"><i id="visual-seats-bar" style="width:{{ chart.before_seat_rate }}%"></i></div><strong id="visual-seats-value">{{ chart.before_seats }}</strong></div>
-                        <div class="visual-foot"><small id="visual-footnote">بعد القرار تظهر الطلبات المسندة، ويبقى {{ chart.remaining_requests }} طلبًا بلا مقعد.</small></div>
-                    </div>
-                </div>
-                {% else %}
-                <div class="visual-frame visual-empty"><span class="eyebrow">نظرة على القرار</span><p>تظهر مقارنة الطلب والمقاعد بعد تجهيز بيانات المثال.</p></div>
-                {% endif %}
-            </section>
-
-            <section id="how-it-works" class="section-line" aria-labelledby="how-title">
-                <div class="section-heading">
-                    <div><span class="eyebrow">الفكرة في ثلاث خطوات</span><h2 id="how-title">من طلب متعثر إلى قرار محسوب.</h2></div>
-                    <p>واجهة مركزة لصاحب القرار؛ تفاصيل الطلاب والشعب متاحة عند الحاجة داخل اللوحة.</p>
-                </div>
-                <div class="step-grid">
-                    <article class="step-card"><span class="number">01 / الفهم</span><h3>اكشف الاختناق</h3><p>اعرف المقررات المطلوبة، المقاعد المتاحة، وسبب تعثر كل طلب.</p></article>
-                    <article class="step-card"><span class="number">02 / التحسين</span><h3>وزّع بأمان</h3><p>حافظ على السعة، امنع تعارض الأوقات، وقدّم المتوقع تخرجهم.</p></article>
-                    <article class="step-card"><span class="number">03 / التجربة</span><h3>جرّب قبل التنفيذ</h3><p>زد مقاعد شعبة افتراضيًا وقارن الأثر دون تغيير بيانات التسجيل.</p></article>
-                </div>
-            </section>
-        </main>
-        <footer class="footer"><span>توازن · قرار أفضل لكل مقعد</span><span>نموذج أولي ببيانات افتراضية</span></footer>
+{% extends 'core/base.html' %}
+{% block title %}نظرة عامة{% endblock %}
+{% block content %}
+<section class="hero" aria-labelledby="hero-title">
+  <div>
+    <span class="eyebrow">تخطيط الشعب والمقاعد</span>
+    <h1 id="hero-title">مقعد واحد في المكان الصحيح <em>يغيّر خطة طالب.</em></h1>
+    <p class="lead">توازن يقرأ طلبات التسجيل، ويوزّعها على الشعب وفق أولويات واضحة، ثم يتيح لك تجربة القرار — مقاعد إضافية، شعبة جديدة، أو موعد بديل — قبل تنفيذه.</p>
+    <div class="actions">
+      <a class="button" href="{% url 'optimizer:home' %}">افتح السيناريوهات</a>
+      <a class="button button-secondary" href="{% url 'academics:home' %}">بيانات الفصل</a>
     </div>
-{% if chart %}
-<script>
-(() => {
-    const visual = document.querySelector('#capacity-visual');
-    const values = {
-        before: { requests: Number(visual.dataset.beforeRequests), seats: Number(visual.dataset.beforeSeats) },
-        after: { requests: Number(visual.dataset.afterRequests), seats: Number(visual.dataset.afterSeats) }
-    };
-    const scale = Math.max(values.before.requests, values.before.seats, values.after.seats, 1);
-    const buttons = visual.querySelectorAll('[data-stage]');
-    let stage = 'before';
-    let timer;
-    function show(next) {
-        stage = next;
-        const after = next === 'after';
-        const state = values[next];
-        visual.classList.toggle('is-after', after);
-        visual.querySelector('#visual-title').textContent = after ? 'بعد القرار' : 'قبل القرار';
-        visual.querySelector('#visual-subtitle').textContent = after
-            ? (state.requests === state.seats ? 'الطلبات المسندة تساوي المقاعد بعد الزيادة.' : 'الطلبات المسندة والمقاعد بعد الزيادة.')
-            : (state.requests > state.seats ? 'الطلب أعلى من المقاعد المتاحة.' : 'الطلب والمقاعد في الوضع الحالي.');
-        visual.querySelector('#visual-requests-label').textContent = after ? 'المسندة' : 'الطلبات';
-        visual.querySelector('#visual-seats-label').textContent = after ? 'المقاعد بعد القرار' : 'المقاعد';
-        visual.querySelector('#visual-requests-value').textContent = state.requests;
-        visual.querySelector('#visual-seats-value').textContent = state.seats;
-        visual.querySelector('#visual-requests-bar').style.width = (state.requests * 100 / scale) + '%';
-        visual.querySelector('#visual-seats-bar').style.width = (state.seats * 100 / scale) + '%';
-        visual.querySelector('#visual-footnote').textContent = after
-            ? 'بقي ' + visual.dataset.remaining + ' طلبًا بلا مقعد. السيناريو لم يُعتمد بعد.'
-            : 'زيادة المقاعد المقترحة تُختبر دون تغيير التسجيل الفعلي.';
-        buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.stage === next)));
-    }
-    function start() {
-        window.clearInterval(timer);
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        timer = window.setInterval(() => show(stage === 'before' ? 'after' : 'before'), 4000);
-    }
-    buttons.forEach(button => button.addEventListener('click', () => {
-        window.clearInterval(timer);
-        show(button.dataset.stage);
-        start();
-    }));
-    visual.addEventListener('mouseenter', () => window.clearInterval(timer));
-    visual.addEventListener('mouseleave', start);
-    visual.addEventListener('focusin', () => window.clearInterval(timer));
-    visual.addEventListener('focusout', event => { if (!visual.contains(event.relatedTarget)) start(); });
-    start();
-})();
-</script>
-{% endif %}
-</body>
-</html>
+    <p class="fineprint">نموذج أولي · بيانات افتراضية · كل رقم هنا يحسبه المحرك فعلًا</p>
+  </div>
+
+  {% if chart %}
+  <article class="card" id="capacity-visual" aria-labelledby="showcase-title"
+           data-before-requests="{{ chart.before_requests }}"
+           data-before-seats="{{ chart.before_seats }}"
+           data-after-requests="{{ chart.after_requests }}"
+           data-after-seats="{{ chart.after_seats }}"
+           data-remaining="{{ chart.remaining_requests }}">
+    <div class="showcase-head">
+      <h2 id="showcase-title">{{ showcase.term.name }}</h2>
+      <span class="badge">{{ showcase.get_scenario_type_display }}</span>
+    </div>
+    <span class="big-number"><span class="num">+{{ chart.gain }}</span></span>
+    <p class="big-label">طلبًا حصلت على مقعد بإضافة <span class="num">{{ showcase.extra_seats }}</span> مقاعد إلى {% if showcase.scenario_section %}{{ showcase.scenario_section.course.title }}، شعبة {{ showcase.scenario_section.code }}{% else %}شعبة واحدة{% endif %}.</p>
+
+    <div class="compare" role="group" aria-label="الطلب والمقاعد قبل القرار وبعده">
+      <div class="meter-row"><span>الطلبات</span><div class="meter meter-muted"><i style="--value: {{ chart.request_rate }}%"></i></div><strong class="num">{{ chart.before_requests }}</strong></div>
+      <div class="meter-row"><span>مقاعد قبل</span><div class="meter meter-muted"><i style="--value: {{ chart.before_seat_rate }}%"></i></div><strong class="num">{{ chart.before_seats }}</strong></div>
+      <div class="meter-row"><span>مقاعد بعد</span><div class="meter"><i style="--value: {{ chart.after_seat_rate }}%"></i></div><strong class="num">{{ chart.after_seats }}</strong></div>
+      <div class="meter-row"><span>مُسند قبل</span><div class="meter meter-muted"><i style="--value: {{ chart.before_assigned_rate }}%"></i></div><strong class="num">{{ chart.before_assigned }}</strong></div>
+      <div class="meter-row"><span>مُسند بعد</span><div class="meter"><i style="--value: {{ chart.after_assigned_rate }}%"></i></div><strong class="num">{{ chart.after_requests }}</strong></div>
+    </div>
+    <p class="muted small footnote">يبقى <span class="num">{{ chart.remaining_requests }}</span> طلبًا بلا مقعد. <a href="{% url 'optimizer:home' %}?run={{ showcase.pk }}">اعرف السبب</a></p>
+  </article>
+  {% else %}
+  <article class="card">
+    <span class="eyebrow">لا توجد نتيجة محفوظة بعد</span>
+    <p class="muted">تظهر هنا مقارنة الطلب والمقاعد بعد تجهيز بيانات المثال وحساب أول سيناريو.</p>
+  </article>
+  {% endif %}
+</section>
+
+<section class="section" aria-labelledby="how-title">
+  <div class="section-head">
+    <h2 id="how-title">من طلبات متزاحمة إلى قرار محسوب</h2>
+  </div>
+  <div class="grid grid-3 steps">
+    <article class="card step"><h3>افهم الضغط</h3><p>أين يتجاوز الطلب المقاعد، ومن المتأثر: المتوقع تخرجهم أولًا.</p></article>
+    <article class="card step"><h3>وزّع بالأولويات</h3><p>المطلوب للتخرج، ثم المتوقع تخرجهم، ثم مقرر لكل طالب، ثم أكبر عدد من الطلبات — دون تعارض أو تجاوز للساعات.</p></article>
+    <article class="card step"><h3>جرّب قبل التنفيذ</h3><p>قارن أثر زيادة مقاعد أو فتح شعبة أو نقل موعد، دون أن يتغيّر أي تسجيل فعلي.</p></article>
+  </div>
+</section>
+{% endblock %}

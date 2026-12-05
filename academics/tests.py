@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from .models import AcademicTerm, Course, CourseRequest, Enrollment, MeetingTime, Section, Student
 from optimizer.models import OptimizationRun
+from .management.commands.seed_example import LARGE_EXAMPLE_TERM_NAME
 
 
 class AcademicModelTests(TestCase):
@@ -177,9 +178,9 @@ class CourseManagementTests(TestCase):
         call_command('prepare_showcase', stdout=StringIO())
         run = OptimizationRun.objects.filter(scenario_type='seats').first()
         self.grant('change_course')
-        course = Course.objects.get(code='AI401')
+        course = Course.objects.get(code='AI351')
         response = self.client.post(reverse('academics:course_edit', args=[course.pk]), {
-            'code': 'AI401', 'title': 'مقرر الذكاء المتقدم', 'credit_hours': 3,
+            'code': 'AI351', 'title': 'مقرر الذكاء المتقدم', 'credit_hours': 3,
         })
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get(reverse('academics:home')), 'مقرر الذكاء المتقدم')
@@ -189,10 +190,10 @@ class CourseManagementTests(TestCase):
     def test_adding_and_deleting_unlinked_course_does_not_change_request_totals(self):
         call_command('prepare_showcase', stdout=StringIO())
         self.grant('add_course', 'delete_course')
-        term = AcademicTerm.objects.get(name='فصل توازن الموسع 2026')
+        term = AcademicTerm.objects.get(name=LARGE_EXAMPLE_TERM_NAME)
         before = self.client.get(reverse('academics:home'))
         self.assertEqual((before.context['requests_count'],
-                          before.context['graduating_students_count']), (204, 13))
+                          before.context['graduating_students_count']), (272, 28))
 
         self.assertEqual(self.client.post(reverse('academics:course_create'), {
             'code': 'EXTRA101', 'title': 'مقرر جديد', 'credit_hours': 3,
@@ -205,7 +206,7 @@ class CourseManagementTests(TestCase):
         self.assertFalse(Course.objects.filter(pk=added.pk).exists())
         after = self.client.get(reverse('academics:home'))
         self.assertEqual((after.context['requests_count'],
-                          after.context['graduating_students_count']), (204, 13))
+                          after.context['graduating_students_count']), (272, 28))
 
     def test_post_requires_csrf(self):
         self.grant('add_course')

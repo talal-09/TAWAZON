@@ -16,8 +16,7 @@ from .forms import CourseForm
 from .models import AcademicTerm, Course, CourseRequest, Section
 from core.throttle import SolverLock
 from optimizer.models import OptimizationRun
-from optimizer.services.results import save_result
-from optimizer.services.solver import recommend_seat_increases, solve_term
+from optimizer.services.results import save_showcase
 
 logger = logging.getLogger(__name__)
 
@@ -133,25 +132,8 @@ def _reset_example(request):
         with transaction.atomic():
             name = f"{RESET_TERM_PREFIX} {timezone.now():%Y%m%d%H%M%S%f}"
             call_command('seed_example', large=True, term_name=name, verbosity=0)
-            term = AcademicTerm.objects.get(name=name)
-            baseline = solve_term(term)
-            if baseline.status not in {'OPTIMAL', 'FEASIBLE'}:
-                raise ValueError(f'تعذر حساب خط الأساس: {baseline.status}')
-            section = Section.objects.get(term=term, course__code='PROJ499', code='A')
-            scenario = solve_term(
-                term, seat_increases={section.pk: 10},
-                protected_request_ids={item.request_id for item in baseline.assignments},
-            )
-            if scenario.status not in {'OPTIMAL', 'FEASIBLE'}:
-                raise ValueError(f'تعذر حساب السيناريو: {scenario.status}')
-            save_result(
-                term, scenario, baseline_result=baseline,
-                scenario_type=OptimizationRun.Scenario.SEATS,
-                scenario_section=section, extra_seats=10,
-                scenario_settings={'section': str(section), 'extra_seats': 10},
-                recommendations=recommend_seat_increases(term, baseline),
-            )
-    except (ValueError, IntegrityError, AcademicTerm.DoesNotExist, Section.DoesNotExist):
+            save_showcase(AcademicTerm.objects.get(name=name))
+    except (ValueError, IntegrityError, AcademicTerm.DoesNotExist):
         logger.exception('Example reset failed')
         messages.error(request, 'تعذرت إعادة ضبط المثال. لم تُحفظ نسخة غير مكتملة.')
     else:
@@ -179,6 +161,9 @@ def _dashboard(request, can_reset):
     for row in demand:
         row['capacity'] = seats.get(row['course_id'], 0)
         row['gap'] = max(0, row['requests'] - row['capacity'])
+        row['coverage'] = min(100, round(row['capacity'] * 100 / row['requests'])) if row['requests'] else 100
+    # Largest shortage first: that is where a decision is needed.
+    demand.sort(key=lambda row: (-row['gap'], -row['requests'], row['course__code']))
     return render(request, 'academics/home.html', {
         'term': term,
         'students_count': CourseRequest.objects.filter(term=term).values('student_id').distinct().count(),

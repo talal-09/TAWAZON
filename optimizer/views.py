@@ -8,6 +8,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from collections import Counter
+
 from academics.models import CourseRequest
 
 from core.throttle import SolverLock
@@ -265,7 +267,21 @@ def home(request):
         'scenario_label': run.get_scenario_type_display() if run else '',
         'term_label': run.scenario_settings.get('term_name', run.term.name) if run else '',
         'unassigned_count': len(run.unassigned_request_ids) if run else 0,
+        'reason_breakdown': _reason_breakdown(run),
+        'recent_runs': list(runs[:8]) if can_view_details else [],
     })
+
+
+def _reason_breakdown(run):
+    """Count unassigned requests per explanation; counts only, so safe for the public view."""
+    if not run:
+        return []
+    counts = Counter(run.unassigned_reasons.values())
+    total = sum(counts.values()) or 1
+    return [
+        {'reason': reason, 'count': count, 'share': round(count * 100 / total)}
+        for reason, count in counts.most_common()
+    ]
 
 
 def _safe_csv(value):
